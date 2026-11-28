@@ -24,10 +24,15 @@ import com.Blasphemeows.net.ApiClient;
 import com.Blasphemeows.net.AuthSession;
 import com.Blasphemeows.observer.CombatLogObserver;
 import com.Blasphemeows.player.Player;
-import com.Blasphemeows.player.PlayerAnimator;
 import com.Blasphemeows.score.ScoreTracker;
+import com.Blasphemeows.state.AttackState;
 import com.Blasphemeows.state.ComboRecoveryState;
+import com.Blasphemeows.state.DashState;
+import com.Blasphemeows.state.JumpState;
+import com.Blasphemeows.state.MoveState;
+import com.Blasphemeows.state.PlayerState;
 import com.Blasphemeows.state.RootedState;
+import com.Blasphemeows.state.SeismicSlamState;
 import com.Blasphemeows.systems.AssetManager;
 import com.Blasphemeows.ui.NotificationPopup;
 import com.Blasphemeows.world.HubMapManager;
@@ -75,7 +80,6 @@ public class GameScreen extends ScreenAdapter {
     private final OrthographicCamera uiCamera;
 
     private final Player player;
-    private final PlayerAnimator playerAnimator;
     private final InputHandler inputHandler;
     private final HubMapManager hubMapManager;
     private final NotificationPopup notificationPopup;
@@ -84,7 +88,9 @@ public class GameScreen extends ScreenAdapter {
     private EnemyFactory currentEnemyFactory;
     private boolean debugRender = false;
     private boolean paused = false;
+    private float playerAnimTime;
     private float enemyAnimTime;
+    private String lastAnimKey = "";
 
     // World entities
     private final List<Enemy> activeEnemies = new ArrayList<Enemy>();
@@ -119,7 +125,6 @@ public class GameScreen extends ScreenAdapter {
 
         PlayerAttributes attributes = new PlayerAttributes(10, 10, 10, 10);
         this.player = new Player(attributes, new SwordAttackStrategy());
-        this.playerAnimator = new PlayerAnimator();
         this.player.setGroundY(groundY);
         this.player.setY(groundY);
 
@@ -499,7 +504,6 @@ public class GameScreen extends ScreenAdapter {
         float prevY = player.getY();
         inputHandler.handleInput(player);
         player.update(delta);
-        playerAnimator.update(delta, player);
 
         if (cur == GameManager.Region.TUTORIAL_HUB && hubMapManager != null) {
             hubMapManager.resolveCollisions(player, prevX, prevY);
@@ -884,7 +888,100 @@ public class GameScreen extends ScreenAdapter {
             batch.setColor(Color.WHITE);
         }
 
-        playerAnimator.draw(batch, player);
+        String animKey = "Meong_Idle";
+        PlayerState state = player.getStateMachine().getCurrentState();
+        if (state instanceof AttackState) {
+            AttackState attackState = (AttackState) state;
+            String sequence = player.getComboManager().getSequenceString();
+            String baseAttackKey;
+            if (attackState.getAttackData() != null && attackState.getAttackData().isHeavy()) {
+                if (sequence.endsWith("L, L, H")) {
+                    baseAttackKey = "Meong_LLH_3";
+                } else if (sequence.endsWith("H, H")) {
+                    baseAttackKey = "Meong_HH_2";
+                } else {
+                    baseAttackKey = "Meong_Heavy";
+                }
+            } else if (sequence.endsWith("L, L, L")) {
+                baseAttackKey = "Meong_LLL_3";
+            } else if (sequence.endsWith("L, L")) {
+                baseAttackKey = "Meong_LLL_2";
+            } else {
+                baseAttackKey = "Meong_Light";
+            }
+            animKey = baseAttackKey + "#" + sequence;
+        } else if (state instanceof DashState) {
+            animKey = "Meong_Dash";
+        } else if (state instanceof JumpState || state instanceof SeismicSlamState) {
+            animKey = player.getVelocityY() > -60f ? "Meong_MauLompat" : "Meong_Lompat";
+        } else if (state instanceof MoveState) {
+            animKey = "Meong_Run";
+        }
+
+        if (!animKey.equals(lastAnimKey)) {
+            playerAnimTime = 0f;
+            lastAnimKey = animKey;
+        } else {
+            playerAnimTime += delta;
+        }
+
+        String lookupKey = animKey.contains("#") ? animKey.substring(0, animKey.indexOf("#")) : animKey;
+        Animation<TextureRegion> animation = AssetManager.getInstance().getAnimation(lookupKey);
+        if (animation == null) {
+            animation = AssetManager.getInstance().getAnimation("Meong_Idle");
+        }
+
+        if (animation != null) {
+            TextureRegion frame = animation.getKeyFrame(playerAnimTime);
+            if (player.isInvincible()) {
+                batch.setColor(Color.CYAN);
+            } else if (state instanceof RootedState) {
+                batch.setColor(Color.BROWN);
+            } else {
+                batch.setColor(Color.WHITE);
+            }
+
+            boolean isJumpAnimation = lookupKey.equals("Meong_MauLompat") || lookupKey.equals("Meong_Lompat");
+            boolean isAttackAnimation = lookupKey.equals("Meong_Light")
+                    || lookupKey.equals("Meong_Heavy")
+                    || lookupKey.startsWith("Meong_LLL")
+                    || lookupKey.startsWith("Meong_HH")
+                    || lookupKey.startsWith("Meong_LLH");
+            float drawWidth;
+            float drawHeight;
+            float xOffset;
+            float drawY;
+
+            if (isJumpAnimation) {
+                drawWidth = 62f;
+                drawHeight = 78f;
+                xOffset = player.isFacingRight() ? 2f : -2f;
+                drawY = player.getY() - 2f;
+            } else if (isAttackAnimation) {
+                drawWidth = 140f;
+                drawHeight = 140f;
+                xOffset = player.isFacingRight() ? 14f : -14f;
+                drawY = player.getY() - 36f;
+            } else if (lookupKey.equals("Meong_Dash")) {
+                drawHeight = 205f;
+                drawWidth = drawHeight * frame.getRegionWidth() / frame.getRegionHeight();
+                xOffset = player.isFacingRight() ? 2f : -2f;
+                drawY = player.getY() - 78f;
+            } else {
+                drawWidth = 140f;
+                drawHeight = 140f;
+                xOffset = player.isFacingRight() ? 14f : -14f;
+                drawY = player.getY() - (lookupKey.equals("Meong_Run") ? 20f : 28f);
+            }
+
+            float drawX = player.getX() + player.getWidth() / 2f - drawWidth / 2f + xOffset;
+            if (player.isFacingRight()) {
+                batch.draw(frame, drawX, drawY, drawWidth, drawHeight);
+            } else {
+                batch.draw(frame, drawX + drawWidth, drawY, -drawWidth, drawHeight);
+            }
+            batch.setColor(Color.WHITE);
+        }
         batch.end();
     }
 
@@ -1116,6 +1213,5 @@ public class GameScreen extends ScreenAdapter {
         hubMapManager.dispose();
         notificationPopup.dispose();
         pauseStage.dispose();
-        playerAnimator.dispose();
     }
 }

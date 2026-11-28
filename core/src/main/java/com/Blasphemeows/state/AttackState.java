@@ -111,12 +111,4 @@ public class AttackState implements PlayerState {
     public AttackData getAttackData() {
         return attackData;
     }
-
-    public float getElapsed() {
-        return timer;
-    }
-
-    public float getTotalDuration() {
-        return totalDuration;
-    }
 }
