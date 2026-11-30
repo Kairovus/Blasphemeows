@@ -18,6 +18,7 @@ public class SeismicSlamState implements PlayerState {
         phaseTimer = 0f;
         player.setVelocityX(0);
         player.setVelocityY(280.0f); // Launch upward
+        player.setGrounded(false);
         player.setInvincible(true);
         player.getAttributes().notifyCombatLog("[Ability] Seismic Slam initiated!");
     }
@@ -36,11 +37,13 @@ public class SeismicSlamState implements PlayerState {
                 break;
 
             case DESCENT:
-                if (phaseTimer >= 0.25f || player.getY() <= 0) {
+                if (player.isGrounded() || player.getY() <= player.getGroundY()) {
                     phase = Phase.IMPACT;
                     phaseTimer = 0f;
                     player.setVelocityY(0);
-                    player.setY(0);
+                    if (!player.isGrounded()) {
+                        player.setY(player.getGroundY());
+                    }
 
                     // Unleash ground shockwave hitbox
                     float shockwaveDmg = 45.0f * player.getAttributes().getPhysicalDamageScaling();

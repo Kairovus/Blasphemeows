@@ -55,6 +55,7 @@ import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.scenes.scene2d.ui.Label;
+import com.badlogic.gdx.scenes.scene2d.ui.Dialog;
 import com.badlogic.gdx.scenes.scene2d.ui.Skin;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton;
@@ -84,6 +85,8 @@ public class GameScreen extends ScreenAdapter {
     private final HubMapManager hubMapManager;
     private final NotificationPopup notificationPopup;
     private final Stage pauseStage;
+    private final Stage checkpointStage;
+    private Dialog checkpointDialog;
 
     private EnemyFactory currentEnemyFactory;
     private boolean debugRender = false;
@@ -159,6 +162,7 @@ public class GameScreen extends ScreenAdapter {
 
         this.hubMapManager = new HubMapManager(batch);
         this.pauseStage = buildPauseStage();
+        this.checkpointStage = new Stage(new ScreenViewport(), batch);
 
         boolean loaded = continueSave && SaveManager.getInstance().loadGame(player);
         if (loaded) {
@@ -250,17 +254,17 @@ public class GameScreen extends ScreenAdapter {
 
     private void setPaused(boolean paused) {
         this.paused = paused;
-        Gdx.input.setInputProcessor(paused ? pauseStage : null);
+        Gdx.input.setInputProcessor(paused ? (checkpointDialog != null ? checkpointStage : pauseStage) : null);
     }
 
     @Override
     public void show() {
-        Gdx.input.setInputProcessor(paused ? pauseStage : null);
+        Gdx.input.setInputProcessor(paused ? (checkpointDialog != null ? checkpointStage : pauseStage) : null);
     }
 
     @Override
     public void hide() {
-        if (Gdx.input.getInputProcessor() == pauseStage) {
+        if (Gdx.input.getInputProcessor() == pauseStage || Gdx.input.getInputProcessor() == checkpointStage) {
             Gdx.input.setInputProcessor(null);
         }
     }
@@ -271,6 +275,7 @@ public class GameScreen extends ScreenAdapter {
         worldCamera.setToOrtho(false, width, height);
         uiCamera.setToOrtho(false, width, height);
         pauseStage.getViewport().update(width, height, true);
+        checkpointStage.getViewport().update(width, height, true);
         if (player != null) snapCameraToPlayer();
     }
 
@@ -379,33 +384,7 @@ public class GameScreen extends ScreenAdapter {
         // 1. Checkpoint interaction
         for (Checkpoint cp : activeCheckpoints) {
             if (cp.isPlayerNearby(px, py)) {
-                if (cp.getRegion() == GameManager.Region.TUTORIAL_HUB) {
-                    cp.setActivated(true);
-                    player.getAttributes().restoreFullHealthAndStamina();
-                    SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
-                    if (lastActivatedCheckpoint != null && lastActivatedCheckpoint.getRegion() != GameManager.Region.TUTORIAL_HUB) {
-                        String targetName = lastActivatedCheckpoint.getName();
-                        setRegion(lastActivatedCheckpoint.getRegion());
-                        player.setX(lastActivatedCheckpoint.getRespawnX());
-                        player.setY(lastActivatedCheckpoint.getRespawnY());
-                        snapCameraToPlayer();
-                        player.getAttributes().notifyCombatLog("Warped to last checkpoint: " + targetName);
-                        notificationPopup.show("CHECKPOINT TRAVEL", targetName, Color.GOLD);
-                    } else {
-                        player.getAttributes().notifyCombatLog("Sanctuary restored & saved. Activate a regional checkpoint to fast-travel.");
-                        notificationPopup.show("SANCTUARY RESTORED", "HP, Stamina & Flasks Replenished", Color.GOLD);
-                    }
-                } else {
-                    if (!cp.isActivated()) {
-                        lastActivatedCheckpoint = cp;
-                        cp.activate(player);
-                        notificationPopup.showCheckpointActivated(cp.getName());
-                    } else {
-                        // Already active: avoid re-triggering activation popup or redundant saves
-                        player.getAttributes().restoreFullHealthAndStamina();
-                        player.getAttributes().notifyCombatLog("Rested at " + cp.getName() + " (HP/SP/Flasks restored).");
-                    }
-                }
+                showCheckpointOptions(cp);
                 return;
             }
         }
@@ -446,6 +425,78 @@ public class GameScreen extends ScreenAdapter {
         }
     }
 
+    private void showCheckpointOptions(final Checkpoint checkpoint) {
+        checkpointStage.clear();
+        Dialog dialog = new Dialog("Checkpoint", skin, "dialog") {
+            @Override
+            protected void result(Object result) {
+                checkpointDialog = null;
+                setPaused(false);
+                if ("save".equals(result)) {
+                    saveAtCheckpoint(checkpoint);
+                } else if ("travel".equals(result)) {
+                    teleportToLastCheckpoint();
+                } else if ("hub".equals(result)) {
+                    teleportToMainHubCheckpoint();
+                }
+            }
+        };
+        dialog.text(lastActivatedCheckpoint == null
+                ? "Save your progress at this checkpoint?"
+                : "Save here or travel to " + lastActivatedCheckpoint.getName() + "?");
+        dialog.button("Save Here", "save");
+        if (lastActivatedCheckpoint != null) {
+            dialog.button("Teleport to Last Checkpoint", "travel");
+        }
+        if (checkpoint.getRegion() != GameManager.Region.TUTORIAL_HUB) {
+            dialog.button("Teleport to Main Hub", "hub");
+        }
+        dialog.button("Cancel", "cancel");
+
+        checkpointDialog = dialog;
+        dialog.show(checkpointStage);
+        setPaused(true);
+    }
+
+    private void saveAtCheckpoint(Checkpoint checkpoint) {
+        if (checkpoint.getRegion() == GameManager.Region.TUTORIAL_HUB) {
+            checkpoint.setActivated(true);
+            player.getAttributes().restoreFullHealthAndStamina();
+            SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
+            player.getAttributes().notifyCombatLog("Sanctuary restored & saved.");
+            notificationPopup.show("SANCTUARY RESTORED", "HP, Stamina & Flasks Replenished", Color.GOLD);
+            return;
+        }
+
+        lastActivatedCheckpoint = checkpoint;
+        checkpoint.activate(player);
+        notificationPopup.showCheckpointActivated(checkpoint.getName());
+    }
+
+    private void teleportToLastCheckpoint() {
+        if (lastActivatedCheckpoint == null) {
+            return;
+        }
+        SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
+        String targetName = lastActivatedCheckpoint.getName();
+        setRegion(lastActivatedCheckpoint.getRegion());
+        player.setX(lastActivatedCheckpoint.getRespawnX());
+        player.setY(lastActivatedCheckpoint.getRespawnY());
+        snapCameraToPlayer();
+        player.getAttributes().notifyCombatLog("Warped to last checkpoint: " + targetName);
+        notificationPopup.show("CHECKPOINT TRAVEL", targetName, Color.GOLD);
+    }
+
+    private void teleportToMainHubCheckpoint() {
+        SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
+        setRegion(GameManager.Region.TUTORIAL_HUB);
+        player.setX(hubMapManager.getCheckpointSpawnX());
+        player.setY(hubMapManager.getCheckpointSpawnY());
+        snapCameraToPlayer();
+        player.getAttributes().notifyCombatLog("Warped to the Main Hub checkpoint.");
+        notificationPopup.show("CHECKPOINT TRAVEL", "Main Hub Checkpoint", Color.GOLD);
+    }
+
     private float cameraTargetY() {
         return Math.max(groundY + worldCamera.viewportHeight * 0.195f, player.getY() + 30f);
     }
@@ -459,7 +510,12 @@ public class GameScreen extends ScreenAdapter {
     @Override
     public void render(float delta) {
         if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
-            if (upgradeStation != null && upgradeStation.isMenuOpen()) {
+            if (checkpointDialog != null) {
+                checkpointDialog.hide();
+                checkpointDialog = null;
+                setPaused(false);
+                return;
+            } else if (upgradeStation != null && upgradeStation.isMenuOpen()) {
                 upgradeStation.closeMenu();
             } else {
                 setPaused(!paused);
@@ -485,8 +541,13 @@ public class GameScreen extends ScreenAdapter {
             shapeRenderer.rect(0, 0, uiCamera.viewportWidth, uiCamera.viewportHeight);
             shapeRenderer.end();
 
-            pauseStage.act(delta);
-            pauseStage.draw();
+            if (checkpointDialog != null) {
+                checkpointStage.act(delta);
+                checkpointStage.draw();
+            } else {
+                pauseStage.act(delta);
+                pauseStage.draw();
+            }
         }
     }
 
@@ -763,19 +824,7 @@ public class GameScreen extends ScreenAdapter {
             font.draw(batch, cp.getName(), cp.getX() - 25f, cp.getY() + cp.getHeight() + 22f);
             if (cp.isPlayerNearby(player.getX(), player.getY())) {
                 font.setColor(Color.GOLD);
-                String prompt;
-                if (cp.getRegion() == GameManager.Region.TUTORIAL_HUB) {
-                    if (lastActivatedCheckpoint != null && lastActivatedCheckpoint.getRegion() != GameManager.Region.TUTORIAL_HUB) {
-                        prompt = "[F / ENTER] Travel to " + lastActivatedCheckpoint.getName();
-                    } else {
-                        prompt = "[F / ENTER] Rest & Save at Sanctuary";
-                    }
-                } else {
-                    prompt = cp.isActivated()
-                            ? "[F / ENTER] Rest at Checkpoint"
-                            : "[F / ENTER] Activate Checkpoint";
-                }
-                font.draw(batch, prompt, cp.getX() - 65f, cp.getY() + cp.getHeight() + 40f);
+                font.draw(batch, "[F / ENTER] Checkpoint Options", cp.getX() - 65f, cp.getY() + cp.getHeight() + 40f);
             }
         }
 
@@ -1213,5 +1262,6 @@ public class GameScreen extends ScreenAdapter {
         hubMapManager.dispose();
         notificationPopup.dispose();
         pauseStage.dispose();
+        checkpointStage.dispose();
     }
 }
