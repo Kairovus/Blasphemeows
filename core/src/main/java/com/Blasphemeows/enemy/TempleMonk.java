@@ -17,6 +17,7 @@ public class TempleMonk extends Enemy {
     private boolean hasHitPlayer;
     private float meleeTimer;
     private float meleeWindup;
+    private float punchAnimTimer;
 
     public TempleMonk(float x, float y) {
         super("Temple Monk", x, y, 32f, 48f, 65, 110f);
@@ -25,6 +26,7 @@ public class TempleMonk extends Enemy {
     @Override
     public void update(float delta, Player player) {
         updateStatusEffects(delta);
+        if (punchAnimTimer > 0f) punchAnimTimer -= delta;
         if (isStunnedOrFrozen() || !isAlive() || player == null) {
             isDashing = false;
             preparingDash = false;
@@ -55,7 +57,10 @@ public class TempleMonk extends Enemy {
                 if (meleeWindup == 0f) telegraphingAttack = true;
                 meleeWindup += delta;
                 if (meleeWindup >= 0.4f) {
-                    if (Math.abs(player.getY() - y) < 40f) player.takeDamage(10);
+                    if (Math.abs(player.getY() - y) < 40f) {
+                        player.takeDamage(10);
+                        punchAnimTimer = 0.36f;
+                    }
                     meleeTimer = 0f;
                     meleeWindup = 0f;
                     telegraphingAttack = false;
@@ -113,5 +118,15 @@ public class TempleMonk extends Enemy {
         if (distToPlayer > 40f) {
             x += (facingRight ? 1f : -1f) * moveSpeed * delta;
         }
+    }
+
+    /** True saat Monk sedang Palm Dash (renderer pakai animasi monk_dash). */
+    public boolean isDashing() {
+        return isDashing;
+    }
+
+    /** True sebentar setelah Monk memukul/menusuk (renderer pakai animasi monk_attack). */
+    public boolean isPunching() {
+        return punchAnimTimer > 0f;
     }
 }
