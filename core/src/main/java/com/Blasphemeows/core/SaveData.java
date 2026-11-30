@@ -25,5 +25,10 @@ public class SaveData {
     public float respawnX = 140f;
     public float respawnY = 80f;
 
+    public String continueCheckpointId;
+    public String continueCheckpointRegion;
+    public float continueRespawnX;
+    public float continueRespawnY;
+
     public SaveData() {}
 }
