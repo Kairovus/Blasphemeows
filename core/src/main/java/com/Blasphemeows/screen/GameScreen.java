@@ -72,7 +72,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Active gameplay screen managing world updates, Tiled Main Hub, combat regions,
+ * Active gameplay screen managing world updates, Tiled Main Hub, combat
+ * regions,
  * checkpoints, notification popups, HUD, and pause navigation.
  */
 public class GameScreen extends ScreenAdapter {
@@ -88,10 +89,10 @@ public class GameScreen extends ScreenAdapter {
     private final Player player;
     private final InputHandler inputHandler;
     private final HubMapManager hubMapManager;
-    private final Map<GameManager.Region, ArenaMapManager> arenaMaps =
-            new EnumMap<GameManager.Region, ArenaMapManager>(GameManager.Region.class);
-    private final Map<GameManager.Region, ParallaxBackground> regionBackgrounds =
-            new EnumMap<GameManager.Region, ParallaxBackground>(GameManager.Region.class);
+    private final Map<GameManager.Region, ArenaMapManager> arenaMaps = new EnumMap<GameManager.Region, ArenaMapManager>(
+            GameManager.Region.class);
+    private final Map<GameManager.Region, ParallaxBackground> regionBackgrounds = new EnumMap<GameManager.Region, ParallaxBackground>(
+            GameManager.Region.class);
     private ArenaMapManager activeArenaMap;
     private final NotificationPopup notificationPopup;
     private final Stage pauseStage;
@@ -187,9 +188,6 @@ public class GameScreen extends ScreenAdapter {
             String savedRegionName = hasContinueCheckpoint
                     ? save.continueCheckpointRegion
                     : save.lastCheckpointRegion;
-            String savedCheckpointId = hasContinueCheckpoint
-                    ? save.continueCheckpointId
-                    : save.lastCheckpointId;
             float savedRespawnX = hasContinueCheckpoint ? save.continueRespawnX : save.respawnX;
             float savedRespawnY = hasContinueCheckpoint ? save.continueRespawnY : save.respawnY;
 
@@ -205,26 +203,28 @@ public class GameScreen extends ScreenAdapter {
             try {
                 lastRegion = GameManager.Region.valueOf(save.lastCheckpointRegion);
             } catch (IllegalArgumentException | NullPointerException e) {
-                player.getAttributes().notifyCombatLog("Saved regional checkpoint was invalid; travel history was cleared.");
+                player.getAttributes()
+                        .notifyCombatLog("Saved regional checkpoint was invalid; travel history was cleared.");
             }
             if (lastRegion != null && lastRegion != GameManager.Region.TUTORIAL_HUB) {
                 Checkpoint restored = new Checkpoint(
-                        save.lastCheckpointId != null ? save.lastCheckpointId : lastRegion.name().toLowerCase() + "_checkpoint",
+                        save.lastCheckpointId != null ? save.lastCheckpointId
+                                : lastRegion.name().toLowerCase() + "_checkpoint",
                         lastRegion.getDisplayName() + " Sanctuary",
                         lastRegion,
                         save.respawnX - 20f,
                         save.respawnY,
                         40f,
-                        68f
-                );
+                        68f);
                 restored.setRespawnPosition(save.respawnX, save.respawnY);
                 restored.setActivated(true);
                 lastActivatedCheckpoint = restored;
             }
             setRegion(savedRegion);
-            if (invalidSavedRegion
-                    || (!hasContinueCheckpoint && savedRegion == GameManager.Region.TUTORIAL_HUB
-                        && "hub_central".equals(savedCheckpointId))) {
+            if (savedRegion == GameManager.Region.TUTORIAL_HUB) {
+                player.setX(hubMapManager.getCheckpointSpawnX());
+                player.setY(hubMapManager.getCheckpointSpawnY());
+            } else if (invalidSavedRegion) {
                 player.setX(hubMapManager.getCheckpointSpawnX());
                 player.setY(hubMapManager.getCheckpointSpawnY());
             } else {
@@ -276,8 +276,8 @@ public class GameScreen extends ScreenAdapter {
                 && Gdx.files.internal(l2).exists()
                 && Gdx.files.internal(l3).exists()) {
             bg.addLayer(l1, 0.15f, 0.20f, -408f, true)
-              .addLayer(l2, 0.45f, 0.60f, -264f, false)
-              .addLayer(l3, 1.00f, 1.00f, 0f, false);
+                    .addLayer(l2, 0.45f, 0.60f, -264f, false)
+                    .addLayer(l3, 1.00f, 1.00f, 0f, false);
         } else {
             bg.addLayer("backgrounds/" + folder + "/background.png", 1.00f, 1.00f, 0f, true);
         }
@@ -360,12 +360,14 @@ public class GameScreen extends ScreenAdapter {
 
     @Override
     public void resize(int width, int height) {
-        if (width <= 0 || height <= 0) return;
+        if (width <= 0 || height <= 0)
+            return;
         worldCamera.setToOrtho(false, width, height);
         uiCamera.setToOrtho(false, width, height);
         pauseStage.getViewport().update(width, height, true);
         checkpointStage.getViewport().update(width, height, true);
-        if (player != null) snapCameraToPlayer();
+        if (player != null)
+            snapCameraToPlayer();
     }
 
     public void setRegion(GameManager.Region region) {
@@ -383,16 +385,19 @@ public class GameScreen extends ScreenAdapter {
         if (region == GameManager.Region.TUTORIAL_HUB) {
             activeArenaMap = null;
             activeGroundY = groundY;
-            player.setGroundY(0f);
+            player.setGroundY(activeGroundY);
             setupMainHubEnvironment();
             player.setX(hubSpawnX);
             player.setY(hubSpawnY);
         } else {
             activeArenaMap = arenaMaps.get(region);
             activeGroundY = activeArenaMap != null ? activeArenaMap.getGroundY() : groundY;
-            player.setGroundY((activeArenaMap != null && activeArenaMap.hasSolidCollision()) ? 0f : activeGroundY);
+            player.setGroundY(groundY);
             setupCombatRegion(region);
         }
+
+        player.setVelocityY(0f);
+        player.setGrounded(true);
 
         snapCameraToPlayer();
         player.getAttributes().notifyCombatLog("Entered: " + region.getDisplayName());
@@ -459,7 +464,8 @@ public class GameScreen extends ScreenAdapter {
                     GameManager.Region.TUTORIAL_HUB, Color.LIGHT_GRAY, "Return to Main Hub"));
         }
 
-        // Regional Checkpoints (prefer Tiled Interactables, fallback to default checkpoint)
+        // Regional Checkpoints (prefer Tiled Interactables, fallback to default
+        // checkpoint)
         if (activeArenaMap != null && !activeArenaMap.getCheckpoints().isEmpty()) {
             for (Checkpoint cp : activeArenaMap.getCheckpoints()) {
                 if (lastActivatedCheckpoint != null && lastActivatedCheckpoint.getRegion() == region) {
@@ -494,7 +500,8 @@ public class GameScreen extends ScreenAdapter {
             activePlatforms.add(new Platform(800f, 150f, 180f, 14f, platformColor));
         }
 
-        // Spawn regional foes (prefer Tiled SpawnPoints / Enemies layer, fallback to default trio)
+        // Spawn regional foes (prefer Tiled SpawnPoints / Enemies layer, fallback to
+        // default trio)
         if (activeArenaMap != null && !activeArenaMap.getEnemySpawns().isEmpty()) {
             for (ArenaMapManager.EnemySpawn es : activeArenaMap.getEnemySpawns()) {
                 if ("melee".equals(es.kind)) {
@@ -562,10 +569,12 @@ public class GameScreen extends ScreenAdapter {
         }
 
         // 3. Target Practice dummy mode toggle
-        if (hubTrainingDummy != null && Math.abs(px - hubTrainingDummy.getX()) < 65f && Math.abs(py - hubTrainingDummy.getY()) < 65f) {
+        if (hubTrainingDummy != null && Math.abs(px - hubTrainingDummy.getX()) < 65f
+                && Math.abs(py - hubTrainingDummy.getY()) < 65f) {
             hubTrainingDummy.toggleMode();
             player.getAttributes().notifyCombatLog("Target Practice Mode: " +
-                    (hubTrainingDummy.isAggressiveMode() ? "AGGRESSIVE (Will Strike Back)" : "PASSIVE (Training Dummy)"));
+                    (hubTrainingDummy.isAggressiveMode() ? "AGGRESSIVE (Will Strike Back)"
+                            : "PASSIVE (Training Dummy)"));
             return;
         }
 
@@ -582,7 +591,8 @@ public class GameScreen extends ScreenAdapter {
         for (RegionPortal portal : activePortals) {
             if (portal.isPlayerNearby(px, py)) {
                 if (portal.isLocked()) {
-                    player.getAttributes().notifyCombatLog(portal.getLabel() + " is sealed! Clear all 3 branch regions first.");
+                    player.getAttributes()
+                            .notifyCombatLog(portal.getLabel() + " is sealed! Clear all 3 branch regions first.");
                     return;
                 }
                 setRegion(portal.getDestination());
@@ -662,6 +672,8 @@ public class GameScreen extends ScreenAdapter {
         snapCameraToPlayer();
         player.getAttributes().notifyCombatLog("Warped to the Main Hub checkpoint.");
         notificationPopup.show("CHECKPOINT TRAVEL", "Main Hub Checkpoint", Color.GOLD);
+    }
+
     private float cameraTargetX() {
         float desiredX = player.getX() + player.getWidth() / 2f;
         if (GameManager.getInstance().getCurrentRegion() != GameManager.Region.TUTORIAL_HUB) {
@@ -763,10 +775,12 @@ public class GameScreen extends ScreenAdapter {
             float maxPlayerX = DEFAULT_ARENA_MAX_X - player.getWidth();
             if (player.getX() < DEFAULT_ARENA_MIN_X) {
                 player.setX(DEFAULT_ARENA_MIN_X);
-                if (player.getVelocityX() < 0f) player.setVelocityX(0f);
+                if (player.getVelocityX() < 0f)
+                    player.setVelocityX(0f);
             } else if (player.getX() > maxPlayerX) {
                 player.setX(maxPlayerX);
-                if (player.getVelocityX() > 0f) player.setVelocityX(0f);
+                if (player.getVelocityX() > 0f)
+                    player.setVelocityX(0f);
             }
         }
 
@@ -793,14 +807,17 @@ public class GameScreen extends ScreenAdapter {
                     activeArenaMap.clampEnemyToMap(enemy);
                 } else {
                     float maxEnemyX = DEFAULT_ARENA_MAX_X - enemy.getWidth();
-                    if (enemy.getX() < DEFAULT_ARENA_MIN_X) enemy.setX(DEFAULT_ARENA_MIN_X);
-                    else if (enemy.getX() > maxEnemyX) enemy.setX(maxEnemyX);
+                    if (enemy.getX() < DEFAULT_ARENA_MIN_X)
+                        enemy.setX(DEFAULT_ARENA_MIN_X);
+                    else if (enemy.getX() > maxEnemyX)
+                        enemy.setX(maxEnemyX);
                 }
             }
             enemy.drainPendingProjectiles(activeWorldProjectiles);
 
             for (Hitbox hitbox : player.getActiveHitboxes()) {
-                if (hitbox.canHitEnemy(enemy) && hitbox.overlaps(enemy.getX(), enemy.getY(), enemy.getWidth(), enemy.getHeight())) {
+                if (hitbox.canHitEnemy(enemy)
+                        && hitbox.overlaps(enemy.getX(), enemy.getY(), enemy.getWidth(), enemy.getHeight())) {
                     boolean hitProcessed = enemy.takeHit(hitbox.getDamage(), hitbox.canBreakShield(), player.getX());
                     if (hitProcessed) {
                         hitbox.registerHit(enemy);
@@ -830,7 +847,8 @@ public class GameScreen extends ScreenAdapter {
                     }
                 } else {
                     for (Enemy enemy : activeEnemies) {
-                        if (enemy.isAlive() && proj.overlaps(enemy.getX(), enemy.getY(), enemy.getWidth(), enemy.getHeight())) {
+                        if (enemy.isAlive()
+                                && proj.overlaps(enemy.getX(), enemy.getY(), enemy.getWidth(), enemy.getHeight())) {
                             proj.onHitEnemy(enemy);
                             break;
                         }
@@ -899,7 +917,8 @@ public class GameScreen extends ScreenAdapter {
                 shapeRenderer.rect(platform.getX(), platform.getY(), platform.getWidth(), platform.getHeight());
                 if (platform.hasTopRim()) {
                     shapeRenderer.setColor(rimColor);
-                    shapeRenderer.rect(platform.getX(), platform.getY() + platform.getHeight() - 3, platform.getWidth(), 3);
+                    shapeRenderer.rect(platform.getX(), platform.getY() + platform.getHeight() - 3, platform.getWidth(),
+                            3);
                 }
             }
         }
@@ -932,9 +951,11 @@ public class GameScreen extends ScreenAdapter {
         // Upgrade Station
         if (upgradeStation != null) {
             shapeRenderer.setColor(upgradeStation.getColor());
-            shapeRenderer.rect(upgradeStation.getX(), upgradeStation.getY(), upgradeStation.getWidth(), upgradeStation.getHeight());
+            shapeRenderer.rect(upgradeStation.getX(), upgradeStation.getY(), upgradeStation.getWidth(),
+                    upgradeStation.getHeight());
             shapeRenderer.setColor(Color.LIME);
-            shapeRenderer.rect(upgradeStation.getX() + 6, upgradeStation.getY() + 10, upgradeStation.getWidth() - 12, 12);
+            shapeRenderer.rect(upgradeStation.getX() + 6, upgradeStation.getY() + 10, upgradeStation.getWidth() - 12,
+                    12);
         }
 
         // Weapon Stations
@@ -965,7 +986,8 @@ public class GameScreen extends ScreenAdapter {
         for (Projectile proj : activeWorldProjectiles) {
             shapeRenderer.setColor(proj.getType().getColor());
             if (proj.getType() == Projectile.Type.GLACIAL_ORB || proj.getType() == Projectile.Type.FIREBALL) {
-                shapeRenderer.circle(proj.getX() + proj.getWidth() / 2f, proj.getY() + proj.getHeight() / 2f, proj.getWidth() / 2f);
+                shapeRenderer.circle(proj.getX() + proj.getWidth() / 2f, proj.getY() + proj.getHeight() / 2f,
+                        proj.getWidth() / 2f);
             } else {
                 shapeRenderer.rect(proj.getX(), proj.getY(), proj.getWidth(), proj.getHeight());
             }
@@ -1059,10 +1081,12 @@ public class GameScreen extends ScreenAdapter {
 
         if (upgradeStation != null) {
             font.setColor(Color.GREEN);
-            font.draw(batch, "Upgrade Altar", upgradeStation.getX() - 10f, upgradeStation.getY() + upgradeStation.getHeight() + 22f);
+            font.draw(batch, "Upgrade Altar", upgradeStation.getX() - 10f,
+                    upgradeStation.getY() + upgradeStation.getHeight() + 22f);
             if (upgradeStation.isPlayerNearby(player.getX(), player.getY())) {
                 font.setColor(Color.GOLD);
-                font.draw(batch, upgradeStation.getPromptText(), upgradeStation.getX() - 50f, upgradeStation.getY() + upgradeStation.getHeight() + 40f);
+                font.draw(batch, upgradeStation.getPromptText(), upgradeStation.getX() - 50f,
+                        upgradeStation.getY() + upgradeStation.getHeight() + 40f);
             }
         }
 
@@ -1081,10 +1105,13 @@ public class GameScreen extends ScreenAdapter {
         if (hubTrainingDummy != null) {
             font.setColor(Color.YELLOW);
             String modeStr = hubTrainingDummy.isAggressiveMode() ? "Aggressive Mode" : "Passive Mode";
-            font.draw(batch, "Target Practice (" + modeStr + ")", hubTrainingDummy.getX() - 35f, hubTrainingDummy.getY() + hubTrainingDummy.getHeight() + 40f);
-            if (Math.abs(player.getX() - hubTrainingDummy.getX()) < 65f && Math.abs(player.getY() - hubTrainingDummy.getY()) < 65f) {
+            font.draw(batch, "Target Practice (" + modeStr + ")", hubTrainingDummy.getX() - 35f,
+                    hubTrainingDummy.getY() + hubTrainingDummy.getHeight() + 40f);
+            if (Math.abs(player.getX() - hubTrainingDummy.getX()) < 65f
+                    && Math.abs(player.getY() - hubTrainingDummy.getY()) < 65f) {
                 font.setColor(Color.GOLD);
-                font.draw(batch, "[F / ENTER] Toggle Practice Mode", hubTrainingDummy.getX() - 50f, hubTrainingDummy.getY() + hubTrainingDummy.getHeight() + 58f);
+                font.draw(batch, "[F / ENTER] Toggle Practice Mode", hubTrainingDummy.getX() - 50f,
+                        hubTrainingDummy.getY() + hubTrainingDummy.getHeight() + 58f);
             }
         }
 
@@ -1310,8 +1337,10 @@ public class GameScreen extends ScreenAdapter {
         batch.begin();
         font.setColor(Color.WHITE);
         font.draw(batch, "HP: " + attr.getCurrentHP() + "/" + attr.getMaxHP(), barX + 5, barY + 13);
-        font.draw(batch, "SP: " + (int) attr.getCurrentStamina() + "/" + (int) attr.getMaxStamina(), barX + 5, barY - 10);
-        font.draw(batch, "Flasks: " + attr.getHealCharges() + "/" + attr.getMaxHealCharges() + " [E/H: Heal]", flaskX + 74, flaskY + 11);
+        font.draw(batch, "SP: " + (int) attr.getCurrentStamina() + "/" + (int) attr.getMaxStamina(), barX + 5,
+                barY - 10);
+        font.draw(batch, "Flasks: " + attr.getHealCharges() + "/" + attr.getMaxHealCharges() + " [E/H: Heal]",
+                flaskX + 74, flaskY + 11);
 
         font.setColor(Color.GOLD);
         font.draw(batch, "LVL " + attr.getLevel() + " | XP: " + attr.getCurrentXP() + "/" + attr.getNextLevelXP() +
@@ -1336,10 +1365,21 @@ public class GameScreen extends ScreenAdapter {
         float rightX = uiCamera.viewportWidth - 360f;
         font.setColor(Color.WHITE);
         font.draw(batch, "REGION: " + gm.getCurrentRegion().getDisplayName(), rightX, barY);
-        font.draw(batch, "[F1] Temple (Monk Dash): " + (gm.isRegionCompleted(GameManager.Region.FORGOTTEN_TEMPLE) ? "CLEARED" : "LOCKED"), rightX, barY - 20);
-        font.draw(batch, "[F2] Foundry (Seismic Slam): " + (gm.isRegionCompleted(GameManager.Region.ASHEN_FOUNDRY) ? "CLEARED" : "LOCKED"), rightX, barY - 40);
-        font.draw(batch, "[F3] Spire (Glacial Orb): " + (gm.isRegionCompleted(GameManager.Region.OVERGROWN_SPIRE) ? "CLEARED" : "LOCKED"), rightX, barY - 60);
-        font.draw(batch, "[F4] Final Region: " + (gm.isFinalRegionUnlocked() ? "PORTAL UNLOCKED" : "SEALED (Need 3 regions)"), rightX, barY - 80);
+        font.draw(batch,
+                "[F1] Temple (Monk Dash): "
+                        + (gm.isRegionCompleted(GameManager.Region.FORGOTTEN_TEMPLE) ? "CLEARED" : "LOCKED"),
+                rightX, barY - 20);
+        font.draw(batch,
+                "[F2] Foundry (Seismic Slam): "
+                        + (gm.isRegionCompleted(GameManager.Region.ASHEN_FOUNDRY) ? "CLEARED" : "LOCKED"),
+                rightX, barY - 40);
+        font.draw(batch,
+                "[F3] Spire (Glacial Orb): "
+                        + (gm.isRegionCompleted(GameManager.Region.OVERGROWN_SPIRE) ? "CLEARED" : "LOCKED"),
+                rightX, barY - 60);
+        font.draw(batch,
+                "[F4] Final Region: " + (gm.isFinalRegionUnlocked() ? "PORTAL UNLOCKED" : "SEALED (Need 3 regions)"),
+                rightX, barY - 80);
 
         if (upgradeStation != null && upgradeStation.isMenuOpen()) {
             float modalW = 460f;
@@ -1350,13 +1390,24 @@ public class GameScreen extends ScreenAdapter {
             font.setColor(Color.GREEN);
             font.draw(batch, "=== CHARACTER UPGRADE ALTAR ===", modalX + 90f, modalY + modalH - 20f);
             font.setColor(Color.GOLD);
-            font.draw(batch, "Available Attribute Points: " + attr.getAttributePoints() + " | Level: " + attr.getLevel(), modalX + 30f, modalY + modalH - 45f);
+            font.draw(batch,
+                    "Available Attribute Points: " + attr.getAttributePoints() + " | Level: " + attr.getLevel(),
+                    modalX + 30f, modalY + modalH - 45f);
 
             font.setColor(Color.WHITE);
-            font.draw(batch, "[1] Vitality:  " + attr.getVitality() + " -> Increases Max HP (" + attr.getMaxHP() + ")", modalX + 30f, modalY + modalH - 75f);
-            font.draw(batch, "[2] Strength:  " + attr.getStrength() + " -> Primary Phys Dmg (" + String.format("%.0f%%", attr.getPhysicalDamageScaling() * 100) + ")", modalX + 30f, modalY + modalH - 95f);
-            font.draw(batch, "[3] Endurance: " + attr.getEndurance() + " -> Max Stamina (" + (int) attr.getMaxStamina() + ")", modalX + 30f, modalY + modalH - 115f);
-            font.draw(batch, "[4] Dexterity: " + attr.getDexterity() + " -> Reduces Recovery (" + String.format("%.0f%% speed", attr.getRecoverySpeedMultiplier() * 100) + ")", modalX + 30f, modalY + modalH - 135f);
+            font.draw(batch, "[1] Vitality:  " + attr.getVitality() + " -> Increases Max HP (" + attr.getMaxHP() + ")",
+                    modalX + 30f, modalY + modalH - 75f);
+            font.draw(batch,
+                    "[2] Strength:  " + attr.getStrength() + " -> Primary Phys Dmg ("
+                            + String.format("%.0f%%", attr.getPhysicalDamageScaling() * 100) + ")",
+                    modalX + 30f, modalY + modalH - 95f);
+            font.draw(batch,
+                    "[3] Endurance: " + attr.getEndurance() + " -> Max Stamina (" + (int) attr.getMaxStamina() + ")",
+                    modalX + 30f, modalY + modalH - 115f);
+            font.draw(batch,
+                    "[4] Dexterity: " + attr.getDexterity() + " -> Reduces Recovery ("
+                            + String.format("%.0f%% speed", attr.getRecoverySpeedMultiplier() * 100) + ")",
+                    modalX + 30f, modalY + modalH - 135f);
 
             font.setColor(Color.LIGHT_GRAY);
             font.draw(batch, "Press [1 - 4] to Allocate Points | [F / ESC] Close Altar", modalX + 40f, modalY + 30f);
@@ -1365,7 +1416,8 @@ public class GameScreen extends ScreenAdapter {
         float botY = groundY - 15f;
         font.setColor(Color.LIGHT_GRAY);
         font.draw(batch, "A/D: Move | W/UP: JUMP | S/DOWN: Drop Platform | SPACE: Dash | F/ENTER: Interact", 20, botY);
-        font.draw(batch, "J: Light | K: Heavy | E/H: Heal | U: Slam | I: Orb | T: Hub | F12: Debug | ESC: Pause", 20, botY - 20);
+        font.draw(batch, "J: Light | K: Heavy | E/H: Heal | U: Slam | I: Orb | T: Hub | F12: Debug | ESC: Pause", 20,
+                botY - 20);
 
         font.setColor(Color.YELLOW);
         float logY = groundY + 140f;
@@ -1389,7 +1441,9 @@ public class GameScreen extends ScreenAdapter {
         snapCameraToPlayer();
     }
 
-    /** Submits unsubmitted run score safely without erasing guest or failed scores. */
+    /**
+     * Submits unsubmitted run score safely without erasing guest or failed scores.
+     */
     private void submitRunScore(final String reason) {
         long total = ScoreTracker.getInstance().finalizeRunScore();
         if (total <= 0L) {
@@ -1413,28 +1467,34 @@ public class GameScreen extends ScreenAdapter {
                     notificationPopup.show("SCORE SUBMITTED", scoreToSubmit + " pts uploaded", Color.LIME);
                 } else {
                     ScoreTracker.getInstance().markSubmissionFailed();
-                    player.getAttributes().notifyCombatLog("Score upload failed (" + errorMessage + "). " + scoreToSubmit + " pts kept for retry.");
+                    player.getAttributes().notifyCombatLog(
+                            "Score upload failed (" + errorMessage + "). " + scoreToSubmit + " pts kept for retry.");
                 }
             }
         });
     }
 
     private void handleDebugKeys() {
-        if (player.getStateMachine().getCurrentState() instanceof ComboRecoveryState) return;
+        if (player.getStateMachine().getCurrentState() instanceof ComboRecoveryState)
+            return;
         GameManager gm = GameManager.getInstance();
 
         if (upgradeStation != null && upgradeStation.isMenuOpen()) {
             if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_1)) {
-                if (upgradeStation.upgrade(player, AttributeType.VITALITY)) SaveManager.getInstance().saveGame(player, null);
+                if (upgradeStation.upgrade(player, AttributeType.VITALITY))
+                    SaveManager.getInstance().saveGame(player, null);
             }
             if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_2)) {
-                if (upgradeStation.upgrade(player, AttributeType.STRENGTH)) SaveManager.getInstance().saveGame(player, null);
+                if (upgradeStation.upgrade(player, AttributeType.STRENGTH))
+                    SaveManager.getInstance().saveGame(player, null);
             }
             if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_3)) {
-                if (upgradeStation.upgrade(player, AttributeType.ENDURANCE)) SaveManager.getInstance().saveGame(player, null);
+                if (upgradeStation.upgrade(player, AttributeType.ENDURANCE))
+                    SaveManager.getInstance().saveGame(player, null);
             }
             if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_4)) {
-                if (upgradeStation.upgrade(player, AttributeType.DEXTERITY)) SaveManager.getInstance().saveGame(player, null);
+                if (upgradeStation.upgrade(player, AttributeType.DEXTERITY))
+                    SaveManager.getInstance().saveGame(player, null);
             }
         }
 

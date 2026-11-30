@@ -40,6 +40,8 @@ public class Main extends Game {
 
         boolean hasSavedSession = AuthSession.getInstance().restore();
         if (hasSavedSession) {
+            // Restore sync status from persisted dirty-flag so PENDING survives app restarts.
+            SaveManager.getInstance().restoreSyncStatusFromPrefs();
             final MainMenuScreen menu = new MainMenuScreen(this, "Validating saved session...");
             switchScreen(menu);
             ApiClient.getInstance().validateSession(new ApiClient.SessionValidationCallback() {
@@ -49,7 +51,17 @@ public class Main extends Game {
                         return;
                     }
                     if (valid) {
-                        menu.setStatusMessage("Session verified for " + AuthSession.getInstance().getUsername() + ".", Color.LIME);
+                        menu.setStatusMessage("Session verified for " + AuthSession.getInstance().getUsername() + ". Syncing cloud save...", Color.SKY);
+                        SaveManager.getInstance().synchronizeAfterAuth(new SaveManager.SyncCallback() {
+                            @Override
+                            public void onComplete(boolean synced, String statusMessage) {
+                                if (getScreen() != menu) {
+                                    return;
+                                }
+                                menu.setStatusMessage("Signed in as " + AuthSession.getInstance().getUsername() + ". " + statusMessage,
+                                        synced ? Color.LIME : Color.GOLD);
+                            }
+                        });
                     } else if (!networkError) {
                         showLoginScreen(message != null ? message : "Session expired. Please sign in again.");
                     } else {
@@ -111,6 +123,7 @@ public class Main extends Game {
         }
 
         menu.setStatusMessage("Loading account save...", Color.GOLD);
+        saveManager.markSyncing();
         ApiClient.getInstance().loadGameSave(new ApiClient.ApiCallback() {
             @Override
             public void onComplete(boolean success, String responseBody, String errorMessage) {
@@ -122,15 +135,20 @@ public class Main extends Game {
                     if (saveManager.importCloudSave(responseBody)) {
                         switchScreen(new GameScreen(Main.this, true));
                     } else if (saveManager.hasSaveFile()) {
+                        saveManager.markSyncFailed();
                         switchScreen(new GameScreen(Main.this, true));
                     } else {
+                        saveManager.markSyncFailed();
                         menu.setStatusMessage("The account save could not be read.", Color.CORAL);
                     }
                 } else if (success) {
+                    saveManager.markSynced();
                     menu.setStatusMessage("No account save found. Start a new game to begin.", Color.GOLD);
                 } else if (saveManager.hasSaveFile()) {
+                    saveManager.markSyncFailed();
                     switchScreen(new GameScreen(Main.this, true));
                 } else {
+                    saveManager.markSyncFailed();
                     menu.setStatusMessage("Could not load account save: " + errorMessage, Color.CORAL);
                 }
             }

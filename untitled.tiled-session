@@ -1,8 +1,8 @@
 {
-    "activeFile": "",
+    "activeFile": "assets/maps/main_hub.tmx",
     "expandedProjectPaths": [
-        "assets/maps",
         "assets/tilesets",
+        "assets/maps",
         ".",
         "assets"
     ],
@@ -11,18 +11,42 @@
         "": {
             "scaleInDock": 1
         },
+        "assets/maps/ashen_foundry.tmx": {
+            "scale": 0.510625,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 960.5875152998776,
+                "y": 192.9008567931457
+            }
+        },
+        "assets/maps/forgotten_temple.tmx": {
+            "scale": 0.510625,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 960.5875152998776,
+                "y": 192.9008567931457
+            }
+        },
+        "assets/maps/hollow_altars.tmx": {
+            "scale": 0.61275,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 800.4895960832314,
+                "y": 191.7584659322726
+            }
+        },
         "assets/maps/main_hub.tmx": {
             "expandedObjectLayers": [
-                5,
                 8,
-                7,
-                6
+                6,
+                5,
+                7
             ],
-            "scale": 0.75,
+            "scale": 1,
             "selectedLayer": 5,
             "viewCenter": {
-                "x": 521.3333333333333,
-                "y": 481.33333333333337
+                "x": 743,
+                "y": 362
             }
         },
         "assets/maps/main_hub.tmx#blasphemeows_solid_tileset": {
@@ -72,10 +96,17 @@
     "map.tileWidth": 16,
     "map.width": 70,
     "openFiles": [
+        "assets/maps/main_hub.tmx",
+        "assets/maps/ashen_foundry.tmx",
+        "assets/maps/forgotten_temple.tmx",
+        "assets/maps/hollow_altars.tmx"
     ],
     "project": "untitled.tiled-project",
     "property.type": "string",
     "recentFiles": [
+        "assets/maps/hollow_altars.tmx",
+        "assets/maps/forgotten_temple.tmx",
+        "assets/maps/ashen_foundry.tmx",
         "assets/maps/main_hub.tmx",
         "assets/tilesets/blasphemeows_solid_tileset_new.tsx.tsx",
         "assets/maps/tiles.tsx",

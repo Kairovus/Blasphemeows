@@ -13,7 +13,9 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 
 @Entity
-@Table(name = "scores")
+@Table(name = "scores", uniqueConstraints = {
+        @jakarta.persistence.UniqueConstraint(name = "uq_scores_user_id", columnNames = "user_id")
+})
 public class Score {
 
     @Id
