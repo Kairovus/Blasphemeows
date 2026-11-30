@@ -155,8 +155,9 @@ public class MainMenuScreen extends BaseMenuScreen {
         }
 
         boolean hasSave = SaveManager.getInstance().hasSaveFile();
-        continueButton.setDisabled(!hasSave);
-        continueButton.setText(hasSave ? "Continue" : "Continue (No Save)");
+        boolean canContinue = hasSave || session.isLoggedIn();
+        continueButton.setDisabled(!canContinue);
+        continueButton.setText(canContinue ? "Continue" : "Continue (No Save)");
 
         long unsubmitted = ScoreTracker.getInstance().getTotalUnsubmittedScore();
         if (unsubmitted > 0L) {
@@ -173,7 +174,7 @@ public class MainMenuScreen extends BaseMenuScreen {
     }
 
     private void handleNewGameClicked() {
-        if (!SaveManager.getInstance().hasSaveFile()) {
+        if (!SaveManager.getInstance().hasSaveFile() && !AuthSession.getInstance().isLoggedIn()) {
             game.startNewGame();
             return;
         }

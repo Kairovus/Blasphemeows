@@ -465,12 +465,13 @@ public class GameScreen extends ScreenAdapter {
             SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
             player.getAttributes().notifyCombatLog("Sanctuary restored & saved.");
             notificationPopup.show("SANCTUARY RESTORED", "HP, Stamina & Flasks Replenished", Color.GOLD);
-            return;
+        } else {
+            lastActivatedCheckpoint = checkpoint;
+            checkpoint.activate(player);
+            notificationPopup.showCheckpointActivated(checkpoint.getName());
         }
 
-        lastActivatedCheckpoint = checkpoint;
-        checkpoint.activate(player);
-        notificationPopup.showCheckpointActivated(checkpoint.getName());
+        submitRunScore("Checkpoint saved");
     }
 
     private void teleportToLastCheckpoint() {
