@@ -1,34 +1,34 @@
 {
-    "activeFile": "assets/maps/forgotten_temple.tmx",
+    "activeFile": "",
     "expandedProjectPaths": [
-        "assets/maps",
         "assets/tilesets",
+        "assets",
         ".",
-        "assets"
+        "assets/maps"
     ],
     "file.lastUsedOpenFilter": "All Files (*)",
     "fileStates": {
-        "assets/maps/forgotten_temple.tmx": {
-            "scale": 0.4863802083333333,
-            "selectedLayer": 0,
-            "viewCenter": {
-                "x": 908.7540825614393,
-                "y": 314.56872088665216
-            }
+        "": {
+            "scaleInDock": 1
         },
         "assets/maps/main_hub.tmx": {
             "expandedObjectLayers": [
-                7,
                 5,
                 8,
+                7,
                 6
             ],
-            "scale": 0.33,
-            "selectedLayer": 3,
+            "scale": 1,
+            "selectedLayer": 5,
             "viewCenter": {
-                "x": 806.060606060606,
-                "y": 448.48484848484844
+                "x": 740.5,
+                "y": 102
             }
+        },
+        "assets/maps/main_hub.tmx#blasphemeows_solid_tileset": {
+            "dynamicWrapping": true,
+            "scaleInDock": 1,
+            "scaleInEditor": 1
         },
         "assets/maps/main_hub_rev.tmx": {
             "scale": 0.5,
@@ -37,6 +37,10 @@
                 "x": 376,
                 "y": 514
             }
+        },
+        "assets/maps/tiles.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
         },
         "assets/maps/untitled.tmx": {
             "scale": 1.0433035714285714,
@@ -51,28 +55,32 @@
             "scaleInEditor": 1
         },
         "assets/tilesets/blasphemeows_solid_tileset.tsx": {
+            "dynamicWrapping": false,
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "assets/tilesets/blasphemeows_solid_tileset_new.tsx.tsx": {
             "scaleInDock": 1,
             "scaleInEditor": 1
         }
     },
     "last.externalTilesetPath": "D:/Sekola/UIsemester3/OOP/finpro/assets/tilesets",
-    "last.imagePath": "D:/Download",
+    "last.imagePath": "D:/Sekola/UIsemester3/OOP/finpro/assets/tilesets",
     "map.height": 60,
     "map.lastUsedFormat": "tmx",
     "map.tileHeight": 16,
     "map.tileWidth": 16,
     "map.width": 70,
     "openFiles": [
-        "assets/maps/main_hub.tmx",
-        "assets/maps/forgotten_temple.tmx"
     ],
     "project": "untitled.tiled-project",
     "property.type": "string",
     "recentFiles": [
         "assets/maps/main_hub.tmx",
-        "assets/maps/forgotten_temple.tmx",
-        "assets/tilesets/blasphemeows_solid_tileset.tsx",
+        "assets/tilesets/blasphemeows_solid_tileset_new.tsx.tsx",
+        "assets/maps/tiles.tsx",
         "assets/tilesets/BasicTiles.tsx",
+        "assets/tilesets/blasphemeows_solid_tileset.tsx",
         "assets/maps/main_hub_rev.tmx",
         "assets/maps/untitled.tmx"
     ],
