@@ -24,6 +24,7 @@ import com.Blasphemeows.core.SaveData;
 import com.Blasphemeows.core.SaveManager;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.enemy.ShieldBulwark;
+import com.Blasphemeows.enemy.TempleMonk;
 import com.Blasphemeows.enemy.TrainingDummy;
 import com.Blasphemeows.enemy.factory.AshenFoundryEnemyFactory;
 import com.Blasphemeows.enemy.factory.EnemyFactory;
@@ -49,7 +50,9 @@ import com.Blasphemeows.world.UpgradeStation;
 import com.Blasphemeows.world.WeaponStation;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class Main extends ApplicationAdapter {
     private SpriteBatch batch;
@@ -66,8 +69,10 @@ public class Main extends ApplicationAdapter {
 
     // Player & Enemy Animation state
     private float playerAnimTime = 0f;
-    private float enemyAnimTime = 0f;
     private String lastAnimKey = "";
+    private final Map<Enemy, Float> enemyPrevXMap = new HashMap<Enemy, Float>();
+    private final Map<Enemy, String> enemyLastAnimMap = new HashMap<Enemy, String>();
+    private final Map<Enemy, Float> enemyAnimTimeMap = new HashMap<Enemy, Float>();
 
     // World entities
     private final List<Enemy> activeEnemies = new ArrayList<Enemy>();
@@ -82,6 +87,12 @@ public class Main extends ApplicationAdapter {
     private Checkpoint lastActivatedCheckpoint;
     private final List<String> recentLogs = new ArrayList<String>();
     private final float groundY = 80f;
+
+    // Skala sprite Corrupted Monk. Semua animasi (idle/walk/attack/dash) memakai sel yang sama,
+    // jadi cukup ubah angka ini kalau mau monk lebih besar / kecil.
+    private static final float MONK_SCALE = 0.66f;
+    // Jarak (px sprite asli) dari garis kaki ke tepi bawah sel sprite.
+    private static final float MONK_FEET_PAD = 12f;
 
     @Override
     public void create() {
@@ -152,6 +163,9 @@ public class Main extends ApplicationAdapter {
         activePlatforms.clear();
         activeCheckpoints.clear();
         activeWeaponStations.clear();
+        enemyPrevXMap.clear();
+        enemyLastAnimMap.clear();
+        enemyAnimTimeMap.clear();
         upgradeStation = null;
         hubTrainingDummy = null;
 
@@ -371,6 +385,9 @@ public class Main extends ApplicationAdapter {
                 int xpEarned = enemy.getXpReward();
                 player.getAttributes().addXP(xpEarned);
                 player.getAttributes().notifyCombatLog("☠️ Defeated " + enemy.getName() + "! (+" + xpEarned + " XP)");
+                enemyPrevXMap.remove(enemy);
+                enemyLastAnimMap.remove(enemy);
+                enemyAnimTimeMap.remove(enemy);
                 activeEnemies.remove(i);
             }
         }
@@ -534,7 +551,6 @@ public class Main extends ApplicationAdapter {
         // ==========================================
         // 2. RENDER PLAYER & ENEMY SPRITES
         // ==========================================
-        enemyAnimTime += delta;
         batch.setProjectionMatrix(worldCamera.combined);
         batch.begin();
 
@@ -542,20 +558,51 @@ public class Main extends ApplicationAdapter {
         for (Enemy enemy : activeEnemies) {
             if (!enemy.isAlive()) continue;
 
-            // Hanya render sprite ini untuk Corrupted Monk (Shadow Ninja & Diving Harpy dilewati)
+            // Hanya render sprite ini untuk Corrupted Monk
             if (!enemy.getName().toLowerCase().contains("monk")) continue;
 
-            String enemyAnimKey = "monk_idle";
+            float prevX = enemyPrevXMap.getOrDefault(enemy, enemy.getX());
+            float dx = Math.abs(enemy.getX() - prevX);
+
+            // PERBAIKAN 1: Naikkan sensitivitas. Kalau nabrak player (geser tipis),
+            // jangan dianggap "jalan", biar animasinya masuk ke IDLE.
+            boolean isMoving = dx > 1.0f;
+            enemyPrevXMap.put(enemy, enemy.getX());
+
+            // Pilih animasi: dash > serang > jalan > idle
             Hitbox ehb = enemy.getCurrentAttackHitbox();
-            if (ehb != null && !ehb.isFinished()) {
+            boolean isTempleMonk = enemy instanceof TempleMonk;
+            boolean monkDashing = isTempleMonk ? ((TempleMonk) enemy).isDashing() : dx > 6.0f;
+            boolean monkPunching = isTempleMonk ? ((TempleMonk) enemy).isPunching() : (ehb != null && !ehb.isFinished());
+
+            String enemyAnimKey = "monk_idle";
+            if (monkDashing && AssetManager.getInstance().getAnimation("monk_dash") != null) {
+                enemyAnimKey = "monk_dash";
+            } else if (monkPunching && AssetManager.getInstance().getAnimation("monk_attack") != null) {
                 enemyAnimKey = "monk_attack";
-            } else if (Math.abs(enemy.getX() - player.getX()) > 70f) {
+            } else if (isMoving) {
                 enemyAnimKey = "monk_walk";
             }
 
+            String prevAnimKey = enemyLastAnimMap.getOrDefault(enemy, "");
+            float animTime = enemyAnimTimeMap.getOrDefault(enemy, 0f);
+            if (!enemyAnimKey.equals(prevAnimKey)) {
+                animTime = 0f;
+                enemyLastAnimMap.put(enemy, enemyAnimKey);
+            } else {
+                animTime += delta;
+            }
+            enemyAnimTimeMap.put(enemy, animTime);
+
             Animation<TextureRegion> eAnim = AssetManager.getInstance().getAnimation(enemyAnimKey);
+            if (eAnim == null) {
+                enemyAnimKey = "monk_idle";
+                eAnim = AssetManager.getInstance().getAnimation("monk_idle");
+            }
+
             if (eAnim != null) {
-                TextureRegion eFrame = eAnim.getKeyFrame(enemyAnimTime, true);
+                boolean loop = enemyAnimKey.equals("monk_idle") || enemyAnimKey.equals("monk_walk");
+                TextureRegion eFrame = eAnim.getKeyFrame(animTime, loop);
 
                 if (enemy.isFrozen()) {
                     batch.setColor(Color.SKY);
@@ -565,14 +612,16 @@ public class Main extends ApplicationAdapter {
                     batch.setColor(Color.WHITE);
                 }
 
-                float aspectRatio = (float) eFrame.getRegionWidth() / (float) eFrame.getRegionHeight();
-                float eDrawH = 120f;
-                float eDrawW = eDrawH * aspectRatio;
                 boolean enemyFacingRight = player.getX() >= enemy.getX();
 
+                // Semua sheet monk berukuran sel sama & badan sudah di-anchor di tengah sel,
+                // jadi ukuran + posisi kaki otomatis konsisten di idle / walk / attack / dash.
+                float eDrawW = eFrame.getRegionWidth() * MONK_SCALE;
+                float eDrawH = eFrame.getRegionHeight() * MONK_SCALE;
                 float eDrawX = enemy.getX() + (enemy.getWidth() / 2f) - (eDrawW / 2f);
-                float eDrawY = enemy.getY();
+                float eDrawY = enemy.getY() - (MONK_FEET_PAD * MONK_SCALE);
 
+                // Sprite asli menghadap kanan -> flip kalau menghadap kiri
                 if (enemyFacingRight) {
                     batch.draw(eFrame, eDrawX, eDrawY, eDrawW, eDrawH);
                 } else {
