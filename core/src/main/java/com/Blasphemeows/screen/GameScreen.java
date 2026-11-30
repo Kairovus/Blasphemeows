@@ -35,7 +35,9 @@ import com.Blasphemeows.state.RootedState;
 import com.Blasphemeows.state.SeismicSlamState;
 import com.Blasphemeows.systems.AssetManager;
 import com.Blasphemeows.ui.NotificationPopup;
+import com.Blasphemeows.world.ArenaMapManager;
 import com.Blasphemeows.world.HubMapManager;
+import com.Blasphemeows.world.ParallaxBackground;
 import com.Blasphemeows.world.Platform;
 import com.Blasphemeows.world.RegionPortal;
 import com.Blasphemeows.world.Terrain;
@@ -52,6 +54,7 @@ import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.scenes.scene2d.ui.Label;
@@ -64,7 +67,9 @@ import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.ScreenViewport;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Active gameplay screen managing world updates, Tiled Main Hub, combat regions,
@@ -83,6 +88,11 @@ public class GameScreen extends ScreenAdapter {
     private final Player player;
     private final InputHandler inputHandler;
     private final HubMapManager hubMapManager;
+    private final Map<GameManager.Region, ArenaMapManager> arenaMaps =
+            new EnumMap<GameManager.Region, ArenaMapManager>(GameManager.Region.class);
+    private final Map<GameManager.Region, ParallaxBackground> regionBackgrounds =
+            new EnumMap<GameManager.Region, ParallaxBackground>(GameManager.Region.class);
+    private ArenaMapManager activeArenaMap;
     private final NotificationPopup notificationPopup;
     private final Stage pauseStage;
     private final Stage checkpointStage;
@@ -109,9 +119,13 @@ public class GameScreen extends ScreenAdapter {
     private float hubSpawnX;
     private float hubSpawnY;
 
+    private static final float DEFAULT_ARENA_MIN_X = 0f;
+    private static final float DEFAULT_ARENA_MAX_X = 1600f;
+
     private Checkpoint lastActivatedCheckpoint;
     private final List<String> recentLogs = new ArrayList<String>();
     private final float groundY = 80f;
+    private float activeGroundY = 80f;
 
     public GameScreen(Main game, boolean continueSave) {
         this.game = game;
@@ -161,6 +175,8 @@ public class GameScreen extends ScreenAdapter {
         });
 
         this.hubMapManager = new HubMapManager(batch);
+        initArenaMaps();
+        initRegionBackgrounds();
         this.pauseStage = buildPauseStage();
         this.checkpointStage = new Stage(new ScreenViewport(), batch);
 
@@ -219,6 +235,55 @@ public class GameScreen extends ScreenAdapter {
             setRegion(GameManager.Region.TUTORIAL_HUB);
         }
         snapCameraToPlayer();
+    }
+
+    private void initArenaMaps() {
+        loadArenaMap(GameManager.Region.FORGOTTEN_TEMPLE, "maps/forgotten_temple.tmx");
+        loadArenaMap(GameManager.Region.ASHEN_FOUNDRY, "maps/ashen_foundry.tmx");
+        loadArenaMap(GameManager.Region.OVERGROWN_SPIRE, "maps/overgrown_spire.tmx");
+        loadArenaMap(GameManager.Region.HOLLOW_ALTARS, "maps/hollow_altars.tmx");
+    }
+
+    private void loadArenaMap(GameManager.Region region, String mapPath) {
+        if (Gdx.files == null || !Gdx.files.internal(mapPath).exists()) {
+            return;
+        }
+        ArenaMapManager previous = arenaMaps.remove(region);
+        if (previous != null) {
+            previous.dispose();
+        }
+        try {
+            arenaMaps.put(region, new ArenaMapManager(region, mapPath, batch));
+        } catch (Exception e) {
+            Gdx.app.error("GameScreen", "Failed to load arena Tiled map: " + mapPath, e);
+        }
+    }
+
+    private void initRegionBackgrounds() {
+        registerRegionBackground(GameManager.Region.FORGOTTEN_TEMPLE, "forgotten_temple", 0.104f);
+        registerRegionBackground(GameManager.Region.ASHEN_FOUNDRY, "ashen_foundry", 0.104f);
+        registerRegionBackground(GameManager.Region.OVERGROWN_SPIRE, "overgrown_spire", 0.104f);
+        registerRegionBackground(GameManager.Region.HOLLOW_ALTARS, "hollow_altars", 0.104f);
+    }
+
+    private void registerRegionBackground(GameManager.Region region, String folder, float groundLineFraction) {
+        String l1 = "backgrounds/" + folder + "/layer1_background.png";
+        String l2 = "backgrounds/" + folder + "/layer2_midground.png";
+        String l3 = "backgrounds/" + folder + "/layer3_frontground.png";
+        ParallaxBackground bg = new ParallaxBackground(groundLineFraction, 540f);
+        if (Gdx.files != null
+                && Gdx.files.internal(l1).exists()
+                && Gdx.files.internal(l2).exists()
+                && Gdx.files.internal(l3).exists()) {
+            bg.addLayer(l1, 0.15f, 0.20f, -408f, true)
+              .addLayer(l2, 0.45f, 0.60f, -264f, false)
+              .addLayer(l3, 1.00f, 1.00f, 0f, false);
+        } else {
+            bg.addLayer("backgrounds/" + folder + "/background.png", 1.00f, 1.00f, 0f, true);
+        }
+        if (bg.hasLayers()) {
+            regionBackgrounds.put(region, bg);
+        }
     }
 
     private Stage buildPauseStage() {
@@ -316,12 +381,16 @@ public class GameScreen extends ScreenAdapter {
         hubTrainingDummy = null;
 
         if (region == GameManager.Region.TUTORIAL_HUB) {
+            activeArenaMap = null;
+            activeGroundY = groundY;
             player.setGroundY(0f);
             setupMainHubEnvironment();
             player.setX(hubSpawnX);
             player.setY(hubSpawnY);
         } else {
-            player.setGroundY(groundY);
+            activeArenaMap = arenaMaps.get(region);
+            activeGroundY = activeArenaMap != null ? activeArenaMap.getGroundY() : groundY;
+            player.setGroundY((activeArenaMap != null && activeArenaMap.hasSolidCollision()) ? 0f : activeGroundY);
             setupCombatRegion(region);
         }
 
@@ -357,8 +426,13 @@ public class GameScreen extends ScreenAdapter {
     }
 
     private void setupCombatRegion(GameManager.Region region) {
-        player.setX(160f);
-        player.setY(groundY);
+        if (activeArenaMap != null) {
+            player.setX(activeArenaMap.getPlayerSpawnX());
+            player.setY(activeArenaMap.getPlayerSpawnY());
+        } else {
+            player.setX(160f);
+            player.setY(activeGroundY);
+        }
 
         switch (region) {
             case FORGOTTEN_TEMPLE:
@@ -377,28 +451,96 @@ public class GameScreen extends ScreenAdapter {
                 break;
         }
 
-        // Return portal to Main Hub
-        activePortals.add(new RegionPortal(20f, groundY, 46f, 76f,
-                GameManager.Region.TUTORIAL_HUB, Color.LIGHT_GRAY, "Return to Main Hub"));
-
-        // Regional Checkpoint (starts inactive until player activates it, unless already active)
-        Checkpoint regionCheckpoint = new Checkpoint(region.name().toLowerCase() + "_checkpoint",
-                region.getDisplayName() + " Sanctuary", region, 90f, groundY, 40f, 68f);
-        if (lastActivatedCheckpoint != null && lastActivatedCheckpoint.getRegion() == region) {
-            regionCheckpoint.setActivated(true);
+        // Portals (prefer Tiled Interactables, fallback to default return portal)
+        if (activeArenaMap != null && !activeArenaMap.getPortals().isEmpty()) {
+            activePortals.addAll(activeArenaMap.getPortals());
+        } else {
+            activePortals.add(new RegionPortal(20f, activeGroundY, 46f, 76f,
+                    GameManager.Region.TUTORIAL_HUB, Color.LIGHT_GRAY, "Return to Main Hub"));
         }
-        activeCheckpoints.add(regionCheckpoint);
 
-        // Combat platforms for aerial engagement
-        activePlatforms.add(new Platform(320f, 140f, 180f, 14f));
-        activePlatforms.add(new Platform(560f, 210f, 180f, 14f));
-        activePlatforms.add(new Platform(800f, 150f, 180f, 14f));
+        // Regional Checkpoints (prefer Tiled Interactables, fallback to default checkpoint)
+        if (activeArenaMap != null && !activeArenaMap.getCheckpoints().isEmpty()) {
+            for (Checkpoint cp : activeArenaMap.getCheckpoints()) {
+                if (lastActivatedCheckpoint != null && lastActivatedCheckpoint.getRegion() == region) {
+                    cp.setActivated(true);
+                }
+                activeCheckpoints.add(cp);
+            }
+        } else {
+            Checkpoint regionCheckpoint = new Checkpoint(region.name().toLowerCase() + "_checkpoint",
+                    region.getDisplayName() + " Sanctuary", region, 90f, activeGroundY, 40f, 68f);
+            if (lastActivatedCheckpoint != null && lastActivatedCheckpoint.getRegion() == region) {
+                regionCheckpoint.setActivated(true);
+            }
+            activeCheckpoints.add(regionCheckpoint);
+        }
 
-        // Spawn regional foes
-        float spawnStartX = 420f;
-        activeEnemies.add(currentEnemyFactory.createMeleeEnemy(spawnStartX, groundY));
-        activeEnemies.add(currentEnemyFactory.createRangedEnemy(spawnStartX + 160f, groundY));
-        activeEnemies.add(currentEnemyFactory.createSpecialEnemy(spawnStartX + 320f, groundY));
+        // Optional stations / dummy placed in Tiled for this arena
+        if (activeArenaMap != null) {
+            upgradeStation = activeArenaMap.getUpgradeStation();
+            activeWeaponStations.addAll(activeArenaMap.getWeaponStations());
+            hubTrainingDummy = activeArenaMap.getTrainingDummy();
+            if (hubTrainingDummy != null) {
+                activeEnemies.add(hubTrainingDummy);
+            }
+        }
+
+        // Fallback combat platforms only if no Tiled arena map is loaded
+        if (activeArenaMap == null) {
+            Color platformColor = getRegionPlatformColor(region);
+            activePlatforms.add(new Platform(320f, 140f, 180f, 14f, platformColor));
+            activePlatforms.add(new Platform(560f, 210f, 180f, 14f, platformColor));
+            activePlatforms.add(new Platform(800f, 150f, 180f, 14f, platformColor));
+        }
+
+        // Spawn regional foes (prefer Tiled SpawnPoints / Enemies layer, fallback to default trio)
+        if (activeArenaMap != null && !activeArenaMap.getEnemySpawns().isEmpty()) {
+            for (ArenaMapManager.EnemySpawn es : activeArenaMap.getEnemySpawns()) {
+                if ("melee".equals(es.kind)) {
+                    activeEnemies.add(currentEnemyFactory.createMeleeEnemy(es.x, es.y));
+                } else if ("ranged".equals(es.kind)) {
+                    activeEnemies.add(currentEnemyFactory.createRangedEnemy(es.x, es.y));
+                } else if ("special".equals(es.kind)) {
+                    activeEnemies.add(currentEnemyFactory.createSpecialEnemy(es.x, es.y));
+                }
+            }
+        } else {
+            float spawnStartX = 420f;
+            activeEnemies.add(currentEnemyFactory.createMeleeEnemy(spawnStartX, activeGroundY));
+            activeEnemies.add(currentEnemyFactory.createRangedEnemy(spawnStartX + 160f, activeGroundY));
+            activeEnemies.add(currentEnemyFactory.createSpecialEnemy(spawnStartX + 320f, activeGroundY));
+        }
+    }
+
+    private Color getRegionPlatformColor(GameManager.Region region) {
+        switch (region) {
+            case FORGOTTEN_TEMPLE:
+                return new Color(0.13f, 0.16f, 0.15f, 1f);
+            case ASHEN_FOUNDRY:
+                return new Color(0.15f, 0.12f, 0.12f, 1f);
+            case OVERGROWN_SPIRE:
+                return new Color(0.10f, 0.16f, 0.15f, 1f);
+            case HOLLOW_ALTARS:
+                return new Color(0.14f, 0.13f, 0.13f, 1f);
+            default:
+                return new Color(0.18f, 0.18f, 0.20f, 1f);
+        }
+    }
+
+    private Color getRegionPlatformRimColor(GameManager.Region region) {
+        switch (region) {
+            case FORGOTTEN_TEMPLE:
+                return new Color(0.28f, 0.34f, 0.32f, 1f);
+            case ASHEN_FOUNDRY:
+                return new Color(0.42f, 0.24f, 0.16f, 1f);
+            case OVERGROWN_SPIRE:
+                return new Color(0.24f, 0.44f, 0.40f, 1f);
+            case HOLLOW_ALTARS:
+                return new Color(0.38f, 0.26f, 0.24f, 1f);
+            default:
+                return new Color(0.35f, 0.35f, 0.40f, 1f);
+        }
     }
 
     private void handleContextualInteraction() {
@@ -520,14 +662,28 @@ public class GameScreen extends ScreenAdapter {
         snapCameraToPlayer();
         player.getAttributes().notifyCombatLog("Warped to the Main Hub checkpoint.");
         notificationPopup.show("CHECKPOINT TRAVEL", "Main Hub Checkpoint", Color.GOLD);
+    private float cameraTargetX() {
+        float desiredX = player.getX() + player.getWidth() / 2f;
+        if (GameManager.getInstance().getCurrentRegion() != GameManager.Region.TUTORIAL_HUB) {
+            if (activeArenaMap != null) {
+                return activeArenaMap.clampCameraX(desiredX, worldCamera.viewportWidth);
+            }
+            float arenaW = DEFAULT_ARENA_MAX_X - DEFAULT_ARENA_MIN_X;
+            if (arenaW <= worldCamera.viewportWidth) {
+                return (DEFAULT_ARENA_MIN_X + DEFAULT_ARENA_MAX_X) * 0.5f;
+            }
+            float halfW = worldCamera.viewportWidth * 0.5f;
+            return Math.max(DEFAULT_ARENA_MIN_X + halfW, Math.min(DEFAULT_ARENA_MAX_X - halfW, desiredX));
+        }
+        return desiredX;
     }
 
     private float cameraTargetY() {
-        return Math.max(groundY + worldCamera.viewportHeight * 0.195f, player.getY() + 30f);
+        return Math.max(activeGroundY + worldCamera.viewportHeight * 0.195f, player.getY() + 30f);
     }
 
     private void snapCameraToPlayer() {
-        worldCamera.position.x = player.getX() + player.getWidth() / 2f;
+        worldCamera.position.x = cameraTargetX();
         worldCamera.position.y = cameraTargetY();
         worldCamera.update();
     }
@@ -594,6 +750,9 @@ public class GameScreen extends ScreenAdapter {
         if (cur == GameManager.Region.TUTORIAL_HUB && hubMapManager != null) {
             hubMapManager.resolveCollisions(player, prevX, prevY);
             hubMapManager.clampPlayerToMap(player);
+        } else if (activeArenaMap != null) {
+            activeArenaMap.resolveCollisions(player, prevX, prevY);
+            activeArenaMap.clampPlayerToMap(player);
         } else {
             for (Platform platform : activePlatforms) {
                 platform.resolveSolidCollision(player, prevX, prevY);
@@ -601,11 +760,22 @@ public class GameScreen extends ScreenAdapter {
             for (Terrain terrain : activeTerrains) {
                 terrain.resolveCollision(player, prevX, prevY);
             }
+            float maxPlayerX = DEFAULT_ARENA_MAX_X - player.getWidth();
+            if (player.getX() < DEFAULT_ARENA_MIN_X) {
+                player.setX(DEFAULT_ARENA_MIN_X);
+                if (player.getVelocityX() < 0f) player.setVelocityX(0f);
+            } else if (player.getX() > maxPlayerX) {
+                player.setX(maxPlayerX);
+                if (player.getVelocityX() > 0f) player.setVelocityX(0f);
+            }
         }
 
-        float targetCamX = player.getX() + player.getWidth() / 2f;
+        float targetCamX = cameraTargetX();
         float targetCamY = cameraTargetY();
         worldCamera.position.x += (targetCamX - worldCamera.position.x) * 5.5f * delta;
+        if (cur != GameManager.Region.TUTORIAL_HUB && activeArenaMap != null) {
+            worldCamera.position.x = activeArenaMap.clampCameraX(worldCamera.position.x, worldCamera.viewportWidth);
+        }
         worldCamera.position.y += (targetCamY - worldCamera.position.y) * 5.5f * delta;
         worldCamera.update();
         uiCamera.update();
@@ -618,6 +788,15 @@ public class GameScreen extends ScreenAdapter {
         for (int i = activeEnemies.size() - 1; i >= 0; i--) {
             Enemy enemy = activeEnemies.get(i);
             enemy.update(delta, player);
+            if (cur != GameManager.Region.TUTORIAL_HUB) {
+                if (activeArenaMap != null) {
+                    activeArenaMap.clampEnemyToMap(enemy);
+                } else {
+                    float maxEnemyX = DEFAULT_ARENA_MAX_X - enemy.getWidth();
+                    if (enemy.getX() < DEFAULT_ARENA_MIN_X) enemy.setX(DEFAULT_ARENA_MIN_X);
+                    else if (enemy.getX() > maxEnemyX) enemy.setX(maxEnemyX);
+                }
+            }
             enemy.drainPendingProjectiles(activeWorldProjectiles);
 
             for (Hitbox hitbox : player.getActiveHitboxes()) {
@@ -642,7 +821,7 @@ public class GameScreen extends ScreenAdapter {
 
         for (int i = activeWorldProjectiles.size() - 1; i >= 0; i--) {
             Projectile proj = activeWorldProjectiles.get(i);
-            proj.update(delta, groundY);
+            proj.update(delta, activeGroundY);
 
             if (proj.isActive()) {
                 if (proj.isHostile()) {
@@ -668,37 +847,58 @@ public class GameScreen extends ScreenAdapter {
     private void renderWorld(float delta) {
         GameManager.Region cur = GameManager.getInstance().getCurrentRegion();
 
+        ParallaxBackground regionBg = regionBackgrounds.get(cur);
+
         if (cur == GameManager.Region.TUTORIAL_HUB) {
             ScreenUtils.clear(0.09f, 0.11f, 0.15f, 1f);
         } else if (cur == GameManager.Region.FORGOTTEN_TEMPLE) {
-            ScreenUtils.clear(0.12f, 0.16f, 0.14f, 1f);
+            ScreenUtils.clear(0.055f, 0.063f, 0.063f, 1f);
         } else if (cur == GameManager.Region.ASHEN_FOUNDRY) {
-            ScreenUtils.clear(0.18f, 0.11f, 0.08f, 1f);
+            ScreenUtils.clear(0.055f, 0.055f, 0.063f, 1f);
         } else if (cur == GameManager.Region.OVERGROWN_SPIRE) {
-            ScreenUtils.clear(0.08f, 0.15f, 0.12f, 1f);
+            ScreenUtils.clear(0.051f, 0.063f, 0.071f, 1f);
         } else {
-            ScreenUtils.clear(0.15f, 0.08f, 0.18f, 1f);
+            ScreenUtils.clear(0.055f, 0.055f, 0.067f, 1f);
         }
 
         if (cur == GameManager.Region.TUTORIAL_HUB && hubMapManager != null) {
             hubMapManager.render(worldCamera);
+        } else {
+            if (regionBg != null) {
+                regionBg.render(batch, worldCamera, activeGroundY);
+            }
+            if (activeArenaMap != null) {
+                activeArenaMap.render(worldCamera);
+            }
         }
 
         shapeRenderer.setProjectionMatrix(worldCamera.combined);
         shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
 
         if (cur != GameManager.Region.TUTORIAL_HUB) {
-            shapeRenderer.setColor(0.18f, 0.18f, 0.20f, 1f);
-            shapeRenderer.rect(-10000, 0, 20000, groundY);
-            shapeRenderer.setColor(0.25f, 0.25f, 0.28f, 1f);
-            for (int gx = -4000; gx <= 4000; gx += 200) {
-                shapeRenderer.rect(gx, groundY - 10, 4, 10);
+            if (regionBg == null) {
+                shapeRenderer.setColor(0.18f, 0.18f, 0.20f, 1f);
+                shapeRenderer.rect(-10000, 0, 20000, activeGroundY);
+                shapeRenderer.setColor(0.25f, 0.25f, 0.28f, 1f);
+                for (int gx = -4000; gx <= 4000; gx += 200) {
+                    shapeRenderer.rect(gx, activeGroundY - 10, 4, 10);
+                }
+            }
+            Color rimColor = getRegionPlatformRimColor(cur);
+            if (activeArenaMap != null) {
+                Color platColor = getRegionPlatformColor(cur);
+                for (Rectangle r : activeArenaMap.getVisualOneWayPlatforms()) {
+                    shapeRenderer.setColor(platColor);
+                    shapeRenderer.rect(r.x, r.y, r.width, r.height);
+                    shapeRenderer.setColor(rimColor);
+                    shapeRenderer.rect(r.x, r.y + r.height - 3f, r.width, 3f);
+                }
             }
             for (Platform platform : activePlatforms) {
                 shapeRenderer.setColor(platform.getColor());
                 shapeRenderer.rect(platform.getX(), platform.getY(), platform.getWidth(), platform.getHeight());
                 if (platform.hasTopRim()) {
-                    shapeRenderer.setColor(0.35f, 0.35f, 0.40f, 1f);
+                    shapeRenderer.setColor(rimColor);
                     shapeRenderer.rect(platform.getX(), platform.getY() + platform.getHeight() - 3, platform.getWidth(), 3);
                 }
             }
@@ -835,8 +1035,12 @@ public class GameScreen extends ScreenAdapter {
         }
         shapeRenderer.setColor(Color.LIME);
         shapeRenderer.rect(player.getX() - 1, player.getY() - 1, player.getWidth() + 2, player.getHeight() + 2);
-        if (debugRender && cur == GameManager.Region.TUTORIAL_HUB && hubMapManager != null) {
-            hubMapManager.renderDebug(shapeRenderer);
+        if (debugRender) {
+            if (cur == GameManager.Region.TUTORIAL_HUB && hubMapManager != null) {
+                hubMapManager.renderDebug(shapeRenderer);
+            } else if (activeArenaMap != null) {
+                activeArenaMap.renderDebug(shapeRenderer);
+            }
         }
         shapeRenderer.end();
 
@@ -1269,9 +1473,13 @@ public class GameScreen extends ScreenAdapter {
             }
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.R)) {
-            setRegion(gm.getCurrentRegion());
+            GameManager.Region curRegion = gm.getCurrentRegion();
+            if (curRegion != GameManager.Region.TUTORIAL_HUB && activeArenaMap != null) {
+                loadArenaMap(curRegion, activeArenaMap.getMapPath());
+            }
+            setRegion(curRegion);
             player.getAttributes().refillHealCharges();
-            player.getAttributes().notifyCombatLog("Respawned region entities & refilled healing flasks (3/3)!");
+            player.getAttributes().notifyCombatLog("Reloaded Tiled map, respawned entities & refilled flasks (3/3)!");
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.F9)) {
             submitRunScore("Manual submit");
@@ -1285,6 +1493,14 @@ public class GameScreen extends ScreenAdapter {
     @Override
     public void dispose() {
         hubMapManager.dispose();
+        for (ArenaMapManager arena : arenaMaps.values()) {
+            arena.dispose();
+        }
+        arenaMaps.clear();
+        for (ParallaxBackground bg : regionBackgrounds.values()) {
+            bg.dispose();
+        }
+        regionBackgrounds.clear();
         notificationPopup.dispose();
         pauseStage.dispose();
         checkpointStage.dispose();

@@ -1,10 +1,10 @@
 {
-    "activeFile": "assets/maps/main_hub.tmx",
+    "activeFile": "",
     "expandedProjectPaths": [
+        "assets/maps",
         "assets/tilesets",
-        "assets",
         ".",
-        "assets/maps"
+        "assets"
     ],
     "file.lastUsedOpenFilter": "All Files (*)",
     "fileStates": {
@@ -72,7 +72,6 @@
     "map.tileWidth": 16,
     "map.width": 70,
     "openFiles": [
-        "assets/maps/main_hub.tmx"
     ],
     "project": "untitled.tiled-project",
     "property.type": "string",
