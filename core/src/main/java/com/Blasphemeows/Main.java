@@ -87,7 +87,54 @@ public class Main extends Game {
     }
 
     public void continueGame() {
-        switchScreen(new GameScreen(this, true));
+        if (!AuthSession.getInstance().isLoggedIn()) {
+            switchScreen(new GameScreen(this, true));
+            return;
+        }
+
+        final MainMenuScreen menu = getScreen() instanceof MainMenuScreen
+                ? (MainMenuScreen) getScreen()
+                : null;
+        if (menu == null) {
+            return;
+        }
+
+        final SaveManager saveManager = SaveManager.getInstance();
+        if (saveManager.hasUnsyncedAccountSave()) {
+            saveManager.syncLocalAccountSave();
+            if (saveManager.hasSaveFile()) {
+                switchScreen(new GameScreen(this, true));
+            } else {
+                menu.setStatusMessage("Your pending save deletion will sync when the server is available.", Color.GOLD);
+            }
+            return;
+        }
+
+        menu.setStatusMessage("Loading account save...", Color.GOLD);
+        ApiClient.getInstance().loadGameSave(new ApiClient.ApiCallback() {
+            @Override
+            public void onComplete(boolean success, String responseBody, String errorMessage) {
+                if (getScreen() != menu) {
+                    return;
+                }
+
+                if (success && responseBody != null && !responseBody.trim().isEmpty()) {
+                    if (saveManager.importCloudSave(responseBody)) {
+                        switchScreen(new GameScreen(Main.this, true));
+                    } else if (saveManager.hasSaveFile()) {
+                        switchScreen(new GameScreen(Main.this, true));
+                    } else {
+                        menu.setStatusMessage("The account save could not be read.", Color.CORAL);
+                    }
+                } else if (success) {
+                    menu.setStatusMessage("No account save found. Start a new game to begin.", Color.GOLD);
+                } else if (saveManager.hasSaveFile()) {
+                    switchScreen(new GameScreen(Main.this, true));
+                } else {
+                    menu.setStatusMessage("Could not load account save: " + errorMessage, Color.CORAL);
+                }
+            }
+        });
     }
 
     public void startNewGame() {

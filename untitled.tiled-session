@@ -1,5 +1,5 @@
 {
-    "activeFile": "",
+    "activeFile": "assets/maps/main_hub.tmx",
     "expandedProjectPaths": [
         "assets/tilesets",
         "assets",
@@ -18,11 +18,11 @@
                 7,
                 6
             ],
-            "scale": 1,
+            "scale": 0.75,
             "selectedLayer": 5,
             "viewCenter": {
-                "x": 740.5,
-                "y": 102
+                "x": 521.3333333333333,
+                "y": 481.33333333333337
             }
         },
         "assets/maps/main_hub.tmx#blasphemeows_solid_tileset": {
@@ -72,6 +72,7 @@
     "map.tileWidth": 16,
     "map.width": 70,
     "openFiles": [
+        "assets/maps/main_hub.tmx"
     ],
     "project": "untitled.tiled-project",
     "property.type": "string",

@@ -18,6 +18,9 @@ Simple Spring Boot API for authentication, score submission, and a global leader
 | POST | `/api/auth/login` | No | Login, returns JWT |
 | POST | `/api/scores` | JWT | Submit score `{ "score": 12345 }` (user from token) |
 | GET | `/api/scores/me` | JWT | Your score history |
+| GET | `/api/game-save` | JWT | Load your account save (204 if none exists) |
+| PUT | `/api/game-save` | JWT | Create or replace your account save |
+| DELETE | `/api/game-save` | JWT | Delete your account save |
 | GET | `/api/leaderboard` | No | Top scores (default limit 10) |
 
 ## Local setup
@@ -80,7 +83,9 @@ curl http://localhost:8080/api/leaderboard
 
 ### Supabase setup
 
-1. Copy `.env.example` to `.env` in this directory and fill in the database
+1. Run [`supabase/schema.sql`](supabase/schema.sql) in the Supabase SQL Editor to
+   create the application tables and enable row-level security.
+2. Copy `.env.example` to `.env` in this directory and fill in the database
    connection values from your Supabase project's **Connect** dialog. Use a
    JDBC URL such as
    `jdbc:postgresql://<host>:<port>/postgres?sslmode=require`; use the exact
@@ -88,9 +93,9 @@ curl http://localhost:8080/api/leaderboard
    connection requires IPv6 (or the IPv4 add-on); for IPv4-only environments,
    use the shared **Session pooler**. Keep the database password in
    `DATABASE_PASSWORD`, not in the URL.
-2. Replace `JWT_SECRET` with a random value of at least 32 characters. Keep
+3. Replace `JWT_SECRET` with a random value of at least 32 characters. Keep
    `.env` private; it is ignored by git.
-3. Run locally with `gradlew.bat bootRun` from this directory. Spring loads
+4. Run locally with `gradlew.bat bootRun` from this directory. Spring loads
    `.env` automatically. To run with Docker Compose from the repository root:
 
    ```bash

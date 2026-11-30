@@ -87,6 +87,43 @@ public final class ApiClient {
         send("POST", "/api/scores", body, true, wrapCallback(callback, true));
     }
 
+    public void loadGameSave(ApiCallback callback) {
+        if (!AuthSession.getInstance().isLoggedIn()) {
+            failOnGameThread(callback, "Not logged in");
+            return;
+        }
+        send("GET", "/api/game-save", null, true, wrapCallback(callback, true));
+    }
+
+    public void saveGameSave(String saveJson, ApiCallback callback) {
+        if (!AuthSession.getInstance().isLoggedIn()) {
+            failOnGameThread(callback, "Not logged in");
+            return;
+        }
+        if (saveJson == null || saveJson.trim().isEmpty()) {
+            failOnGameThread(callback, "Save data is empty");
+            return;
+        }
+        try {
+            if (!new JsonReader().parse(saveJson).isObject()) {
+                failOnGameThread(callback, "Save data must be a JSON object");
+                return;
+            }
+        } catch (Exception e) {
+            failOnGameThread(callback, "Save data is not valid JSON");
+            return;
+        }
+        send("PUT", "/api/game-save", saveJson, true, wrapCallback(callback, true));
+    }
+
+    public void deleteGameSave(ApiCallback callback) {
+        if (!AuthSession.getInstance().isLoggedIn()) {
+            failOnGameThread(callback, "Not logged in");
+            return;
+        }
+        send("DELETE", "/api/game-save", null, true, wrapCallback(callback, true));
+    }
+
     public void myScores(ApiCallback callback) {
         if (!AuthSession.getInstance().isLoggedIn()) {
             failOnGameThread(callback, "Not logged in");
