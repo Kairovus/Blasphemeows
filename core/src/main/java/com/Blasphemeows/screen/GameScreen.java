@@ -167,29 +167,53 @@ public class GameScreen extends ScreenAdapter {
         boolean loaded = continueSave && SaveManager.getInstance().loadGame(player);
         if (loaded) {
             SaveData save = SaveManager.getInstance().getCurrentSaveData();
+            boolean hasContinueCheckpoint = save.continueCheckpointRegion != null;
+            String savedRegionName = hasContinueCheckpoint
+                    ? save.continueCheckpointRegion
+                    : save.lastCheckpointRegion;
+            String savedCheckpointId = hasContinueCheckpoint
+                    ? save.continueCheckpointId
+                    : save.lastCheckpointId;
+            float savedRespawnX = hasContinueCheckpoint ? save.continueRespawnX : save.respawnX;
+            float savedRespawnY = hasContinueCheckpoint ? save.continueRespawnY : save.respawnY;
+
+            GameManager.Region savedRegion = GameManager.Region.TUTORIAL_HUB;
+            boolean invalidSavedRegion = false;
             try {
-                GameManager.Region savedRegion = GameManager.Region.valueOf(save.lastCheckpointRegion);
-                if (savedRegion != GameManager.Region.TUTORIAL_HUB) {
-                    Checkpoint restored = new Checkpoint(
-                            save.lastCheckpointId != null ? save.lastCheckpointId : savedRegion.name().toLowerCase() + "_checkpoint",
-                            savedRegion.getDisplayName() + " Sanctuary",
-                            savedRegion,
-                            save.respawnX - 20f,
-                            save.respawnY,
-                            40f,
-                            68f
-                    );
-                    restored.setRespawnPosition(save.respawnX, save.respawnY);
-                    restored.setActivated(true);
-                    lastActivatedCheckpoint = restored;
-                }
-                setRegion(savedRegion);
-                if (savedRegion != GameManager.Region.TUTORIAL_HUB) {
-                    player.setX(save.respawnX);
-                    player.setY(save.respawnY);
-                }
-            } catch (Exception e) {
-                setRegion(GameManager.Region.TUTORIAL_HUB);
+                savedRegion = GameManager.Region.valueOf(savedRegionName);
+            } catch (IllegalArgumentException | NullPointerException e) {
+                invalidSavedRegion = true;
+                player.getAttributes().notifyCombatLog("Saved checkpoint was invalid; loaded the Main Hub instead.");
+            }
+            GameManager.Region lastRegion = null;
+            try {
+                lastRegion = GameManager.Region.valueOf(save.lastCheckpointRegion);
+            } catch (IllegalArgumentException | NullPointerException e) {
+                player.getAttributes().notifyCombatLog("Saved regional checkpoint was invalid; travel history was cleared.");
+            }
+            if (lastRegion != null && lastRegion != GameManager.Region.TUTORIAL_HUB) {
+                Checkpoint restored = new Checkpoint(
+                        save.lastCheckpointId != null ? save.lastCheckpointId : lastRegion.name().toLowerCase() + "_checkpoint",
+                        lastRegion.getDisplayName() + " Sanctuary",
+                        lastRegion,
+                        save.respawnX - 20f,
+                        save.respawnY,
+                        40f,
+                        68f
+                );
+                restored.setRespawnPosition(save.respawnX, save.respawnY);
+                restored.setActivated(true);
+                lastActivatedCheckpoint = restored;
+            }
+            setRegion(savedRegion);
+            if (invalidSavedRegion
+                    || (!hasContinueCheckpoint && savedRegion == GameManager.Region.TUTORIAL_HUB
+                        && "hub_central".equals(savedCheckpointId))) {
+                player.setX(hubMapManager.getCheckpointSpawnX());
+                player.setY(hubMapManager.getCheckpointSpawnY());
+            } else {
+                player.setX(savedRespawnX);
+                player.setY(savedRespawnY);
             }
         } else {
             setRegion(GameManager.Region.TUTORIAL_HUB);
@@ -233,7 +257,7 @@ public class GameScreen extends ScreenAdapter {
         saveBtn.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
-                SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
+                SaveManager.getInstance().saveGame(player, null);
                 notificationPopup.show("PROGRESS SAVED", "Local save updated", Color.LIME);
                 setPaused(false);
             }
@@ -242,7 +266,7 @@ public class GameScreen extends ScreenAdapter {
         menuBtn.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
-                SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
+                SaveManager.getInstance().saveGame(player, null);
                 ScoreTracker.getInstance().finalizeRunScore();
                 setPaused(false);
                 game.showMainMenuScreen(null);
@@ -407,7 +431,7 @@ public class GameScreen extends ScreenAdapter {
         for (WeaponStation ws : activeWeaponStations) {
             if (ws.isPlayerNearby(px, py)) {
                 ws.interact(player);
-                SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
+                SaveManager.getInstance().saveGame(player, null);
                 return;
             }
         }
@@ -462,7 +486,7 @@ public class GameScreen extends ScreenAdapter {
         if (checkpoint.getRegion() == GameManager.Region.TUTORIAL_HUB) {
             checkpoint.setActivated(true);
             player.getAttributes().restoreFullHealthAndStamina();
-            SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
+            SaveManager.getInstance().saveGame(player, checkpoint);
             player.getAttributes().notifyCombatLog("Sanctuary restored & saved.");
             notificationPopup.show("SANCTUARY RESTORED", "HP, Stamina & Flasks Replenished", Color.GOLD);
             return;
@@ -477,7 +501,7 @@ public class GameScreen extends ScreenAdapter {
         if (lastActivatedCheckpoint == null) {
             return;
         }
-        SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
+        SaveManager.getInstance().saveGame(player, null);
         String targetName = lastActivatedCheckpoint.getName();
         setRegion(lastActivatedCheckpoint.getRegion());
         player.setX(lastActivatedCheckpoint.getRespawnX());
@@ -488,7 +512,7 @@ public class GameScreen extends ScreenAdapter {
     }
 
     private void teleportToMainHubCheckpoint() {
-        SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
+        SaveManager.getInstance().saveGame(player, null);
         setRegion(GameManager.Region.TUTORIAL_HUB);
         player.setX(hubMapManager.getCheckpointSpawnX());
         player.setY(hubMapManager.getCheckpointSpawnY());
@@ -608,7 +632,7 @@ public class GameScreen extends ScreenAdapter {
                 int xpEarned = enemy.getXpReward();
                 player.getAttributes().addXP(xpEarned);
                 ScoreTracker.getInstance().addKill(enemy);
-                SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
+                SaveManager.getInstance().saveGame(player, null);
                 player.getAttributes().notifyCombatLog("Defeated " + enemy.getName() + "! (+" + xpEarned + " XP, +"
                         + enemy.getScoreType().getPoints() + " score)");
                 activeEnemies.remove(i);
@@ -1196,16 +1220,16 @@ public class GameScreen extends ScreenAdapter {
 
         if (upgradeStation != null && upgradeStation.isMenuOpen()) {
             if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_1)) {
-                if (upgradeStation.upgrade(player, AttributeType.VITALITY)) SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
+                if (upgradeStation.upgrade(player, AttributeType.VITALITY)) SaveManager.getInstance().saveGame(player, null);
             }
             if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_2)) {
-                if (upgradeStation.upgrade(player, AttributeType.STRENGTH)) SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
+                if (upgradeStation.upgrade(player, AttributeType.STRENGTH)) SaveManager.getInstance().saveGame(player, null);
             }
             if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_3)) {
-                if (upgradeStation.upgrade(player, AttributeType.ENDURANCE)) SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
+                if (upgradeStation.upgrade(player, AttributeType.ENDURANCE)) SaveManager.getInstance().saveGame(player, null);
             }
             if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_4)) {
-                if (upgradeStation.upgrade(player, AttributeType.DEXTERITY)) SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
+                if (upgradeStation.upgrade(player, AttributeType.DEXTERITY)) SaveManager.getInstance().saveGame(player, null);
             }
         }
 
@@ -1214,7 +1238,7 @@ public class GameScreen extends ScreenAdapter {
         }
 
         if (Gdx.input.isKeyJustPressed(Input.Keys.F5)) {
-            SaveManager.getInstance().saveGame(player, lastActivatedCheckpoint);
+            SaveManager.getInstance().saveGame(player, null);
             player.getAttributes().notifyCombatLog("Progression saved locally!");
         }
 

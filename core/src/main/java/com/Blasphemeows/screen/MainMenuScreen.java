@@ -212,8 +212,11 @@ public class MainMenuScreen extends BaseMenuScreen {
 
         info.append("Unsubmitted Score: ").append(ScoreTracker.getInstance().getTotalUnsubmittedScore()).append("\n");
         if (hasSave && save != null) {
+            String checkpointRegion = save.continueCheckpointRegion != null
+                    ? save.continueCheckpointRegion
+                    : save.lastCheckpointRegion;
             info.append("Local Save: Level ").append(save.level)
-                .append(" | Checkpoint: ").append(save.lastCheckpointRegion);
+                .append(" | Checkpoint: ").append(checkpointRegion);
         } else {
             info.append("Local Save: None");
         }

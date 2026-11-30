@@ -72,12 +72,18 @@ public class SaveManager {
                 currentSaveData.completedRegions.add(reg.name());
             }
 
-            // Persist regional checkpoint info (Main Hub checkpoint must not overwrite regional history)
-            if (checkpoint != null && checkpoint.getRegion() != GameManager.Region.TUTORIAL_HUB) {
-                currentSaveData.lastCheckpointId = checkpoint.getId();
-                currentSaveData.lastCheckpointRegion = checkpoint.getRegion().name();
-                currentSaveData.respawnX = checkpoint.getRespawnX();
-                currentSaveData.respawnY = checkpoint.getRespawnY();
+            if (checkpoint != null) {
+                currentSaveData.continueCheckpointId = checkpoint.getId();
+                currentSaveData.continueCheckpointRegion = checkpoint.getRegion().name();
+                currentSaveData.continueRespawnX = checkpoint.getRespawnX();
+                currentSaveData.continueRespawnY = checkpoint.getRespawnY();
+
+                if (checkpoint.getRegion() != GameManager.Region.TUTORIAL_HUB) {
+                    currentSaveData.lastCheckpointId = checkpoint.getId();
+                    currentSaveData.lastCheckpointRegion = checkpoint.getRegion().name();
+                    currentSaveData.respawnX = checkpoint.getRespawnX();
+                    currentSaveData.respawnY = checkpoint.getRespawnY();
+                }
             }
 
             Preferences preferences = Gdx.app.getPreferences(PREFERENCES_NAME);
