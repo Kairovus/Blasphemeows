@@ -141,6 +141,53 @@ public class AssetManager {
         }
     }
 
+    public void registerGridRowAnimation(String key, String filename, int totalRows, int totalCols,
+                                         int targetRow, int frameCount, float frameDuration,
+                                         Animation.PlayMode playMode) {
+        Texture tex = loadTexture(filename);
+        if (tex != null) {
+            int tileWidth = tex.getWidth() / totalCols;
+            int tileHeight = tex.getHeight() / totalRows;
+            TextureRegion[][] grid = TextureRegion.split(tex, tileWidth, tileHeight);
+
+            if (targetRow < grid.length) {
+                TextureRegion[] frames = new TextureRegion[frameCount];
+                for (int c = 0; c < frameCount; c++) {
+                    frames[c] = grid[targetRow][c];
+                }
+                Animation<TextureRegion> anim = new Animation<>(frameDuration, frames);
+                anim.setPlayMode(playMode);
+                animationMap.put(key, anim);
+                frameMap.put(key, frames);
+                textureRegionMap.put(key, frames[0]);
+            }
+        }
+    }
+
+    public void registerCoordAnimation(String key, String filename, int totalRows, int totalCols,
+                                       int[][] coords, float frameDuration,
+                                       Animation.PlayMode playMode) {
+        Texture tex = loadTexture(filename);
+        if (tex != null) {
+            int tileWidth = tex.getWidth() / totalCols;
+            int tileHeight = tex.getHeight() / totalRows;
+            TextureRegion[][] grid = TextureRegion.split(tex, tileWidth, tileHeight);
+
+            TextureRegion[] frames = new TextureRegion[coords.length];
+            for (int i = 0; i < coords.length; i++) {
+                int r = coords[i][0];
+                int c = coords[i][1];
+                frames[i] = grid[r][c];
+            }
+
+            Animation<TextureRegion> anim = new Animation<>(frameDuration, frames);
+            anim.setPlayMode(playMode);
+            animationMap.put(key, anim);
+            frameMap.put(key, frames);
+            textureRegionMap.put(key, frames[0]);
+        }
+    }
+
     private TextureRegion[] extract5FrameLompatSheet(Texture tex) {
         int w = tex.getWidth();
         int h = tex.getHeight();
@@ -189,29 +236,6 @@ public class AssetManager {
         }
     }
 
-    public void registerGridRowAnimation(String key, String filename, int totalRows, int totalCols,
-                                         int targetRow, int frameCount, float frameDuration,
-                                         Animation.PlayMode playMode) {
-        Texture tex = loadTexture(filename);
-        if (tex != null) {
-            int tileWidth = tex.getWidth() / totalCols;
-            int tileHeight = tex.getHeight() / totalRows;
-            TextureRegion[][] grid = TextureRegion.split(tex, tileWidth, tileHeight);
-
-            if (targetRow < grid.length) {
-                TextureRegion[] frames = new TextureRegion[frameCount];
-                for (int c = 0; c < frameCount; c++) {
-                    frames[c] = grid[targetRow][c];
-                }
-                Animation<TextureRegion> anim = new Animation<>(frameDuration, frames);
-                anim.setPlayMode(playMode);
-                animationMap.put(key, anim);
-                frameMap.put(key, frames);
-                textureRegionMap.put(key, frames[0]);
-            }
-        }
-    }
-
     public TextureRegion getTextureRegion(String key) { return textureRegionMap.get(key); }
     public TextureRegion getRegion(String key) { return getTextureRegion(key); }
     public Animation<TextureRegion> getAnimation(String key) { return animationMap.get(key); }
@@ -240,11 +264,13 @@ public class AssetManager {
         registerGridRowAnimation("Meong_LLH_3", "Si Meong/Meong_Combo_LLH.png", 3, 6, 2, 5, 0.055f, Animation.PlayMode.NORMAL);
         registerLompatAnimations();
 
-        // ---- ENEMY: TempleMonk / Corrupted Monk (Dog Skull) ----
-        registerGridRowAnimation("monk_idle",    "Enemies/CorruptedMonk_Idle.png",   2, 9,  1, 6, 0.12f, Animation.PlayMode.LOOP);
-        registerGridRowAnimation("monk_walk",    "Enemies/CorruptedMonk_Walk.png",   2, 12, 0, 7, 0.10f, Animation.PlayMode.LOOP);
-        registerMultiRowAnimation("monk_dash",   "Enemies/CorruptedMonk_Attack.png", 6, 6,  1, 1, 0.07f, Animation.PlayMode.NORMAL);
-        registerMultiRowAnimation("monk_attack", "Enemies/CorruptedMonk_Attack.png", 6, 6,  4, 5, 0.08f, Animation.PlayMode.NORMAL);
+        // ---- ENEMY: TempleMonk / Corrupted Monk (Dog Skull High-Res) ----
+        // Semua sheet monk memakai SEL SERAGAM 276x208 px (badan di tengah sel, kaki di baris ke-196),
+        // jadi idle / walk / attack / dash otomatis berukuran sama saat digambar.
+        registerGridRowAnimation("monk_idle",   "Monk/CorruptedMonk_Idle.png",   1, 7, 0, 7, 0.13f, Animation.PlayMode.LOOP);      // 7 frame (1x7)
+        registerMultiRowAnimation("monk_walk",  "Monk/CorruptedMonk_Walk.png",   3, 5, 0, 2, 0.07f, Animation.PlayMode.LOOP);      // 15 frame (3 baris x 5 kolom)
+        registerGridRowAnimation("monk_attack", "Monk/CorruptedMonk_Attack.png", 2, 4, 0, 4, 0.09f, Animation.PlayMode.NORMAL);    // 4 frame tusukan (baris 1)
+        registerGridRowAnimation("monk_dash",   "Monk/CorruptedMonk_Attack.png", 2, 4, 1, 3, 0.08f, Animation.PlayMode.NORMAL);    // 3 frame lunge/dash (baris 2)
 
         // ---- ENEMY: ForgeBrute ----
         registerAnimationFromSheet("brute_idle",   "sprites/forge_brute.png", 48, 60, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);
