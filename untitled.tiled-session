@@ -1,23 +1,24 @@
 {
-    "activeFile": "assets/maps/main_hub.tmx",
+    "activeFile": "",
     "expandedProjectPaths": [
+        "assets/maps",
         "assets/tilesets",
-        "assets",
         ".",
-        "assets/maps"
+        "assets"
     ],
+    "file.lastUsedOpenFilter": "All Files (*)",
     "fileStates": {
         "assets/maps/main_hub.tmx": {
             "expandedObjectLayers": [
-                7,
+                5,
                 6,
-                8,
-                5
+                7,
+                8
             ],
             "scale": 0.5,
             "selectedLayer": 4,
             "viewCenter": {
-                "x": 1018,
+                "x": 1999,
                 "y": 542
             }
         },
@@ -54,7 +55,6 @@
     "map.tileWidth": 16,
     "map.width": 70,
     "openFiles": [
-        "assets/maps/main_hub.tmx"
     ],
     "project": "untitled.tiled-project",
     "property.type": "string",
