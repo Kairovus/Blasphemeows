@@ -52,14 +52,22 @@ class AuthAndScoreIntegrationTest {
                 .andExpect(jsonPath("$.score").value(31500))
                 .andExpect(jsonPath("$.username").value("catpriest"));
 
+        mockMvc.perform(post("/api/scores")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"score\":500}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.score").value(32000));
+
         mockMvc.perform(get("/api/scores/me")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].score").value(31500));
+                .andExpect(jsonPath("$[0].score").value(32000))
+                .andExpect(jsonPath("$.length()").value(1));
 
         mockMvc.perform(get("/api/leaderboard"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].score").value(31500))
+                .andExpect(jsonPath("$[0].score").value(32000))
                 .andExpect(jsonPath("$[0].username").value("catpriest"));
     }
 

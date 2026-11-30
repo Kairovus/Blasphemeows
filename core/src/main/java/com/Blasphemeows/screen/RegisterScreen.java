@@ -1,6 +1,7 @@
 package com.Blasphemeows.screen;
 
 import com.Blasphemeows.Main;
+import com.Blasphemeows.core.SaveManager;
 import com.Blasphemeows.net.ApiClient;
 import com.Blasphemeows.net.AuthSession;
 import com.badlogic.gdx.Input;
@@ -128,14 +129,23 @@ public class RegisterScreen extends BaseMenuScreen {
         ApiClient.getInstance().register(username, password, new ApiClient.ApiCallback() {
             @Override
             public void onComplete(boolean success, String responseBody, String errorMessage) {
-                setBusy(false);
-                if (success) {
-                    passwordField.setText("");
-                    confirmPasswordField.setText("");
-                    game.showMainMenuScreen("Account created! Signed in as " + AuthSession.getInstance().getUsername() + ".");
-                } else {
+                if (!success) {
+                    setBusy(false);
                     setStatus(statusLabel, errorMessage != null ? errorMessage : "Registration failed.", Color.CORAL);
+                    return;
                 }
+                passwordField.setText("");
+                confirmPasswordField.setText("");
+                setStatus(statusLabel, "Syncing cloud save...", Color.SKY);
+                SaveManager.getInstance().synchronizeAfterAuth(new SaveManager.SyncCallback() {
+                    @Override
+                    public void onComplete(boolean synced, String statusMessage) {
+                        if (game.getScreen() != RegisterScreen.this) return;
+                        setBusy(false);
+                        game.showMainMenuScreen("Account created! Signed in as "
+                                + AuthSession.getInstance().getUsername() + ". " + statusMessage);
+                    }
+                });
             }
         });
     }

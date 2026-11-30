@@ -19,10 +19,14 @@ import com.badlogic.gdx.utils.Align;
 /**
  * Main Menu providing Continue, New Game (with overwrite confirmation),
  * Leaderboard, Account/Profile overview, and Logout/Sign-In navigation.
+ *
+ * <p>Displays a cloud synchronisation status badge that reflects
+ * {@link SaveManager.SyncStatus} in real time.
  */
 public class MainMenuScreen extends BaseMenuScreen {
     private final Label identityLabel;
     private final Label statusLabel;
+    private final Label syncStatusLabel;
     private final Label pendingScoreLabel;
     private final TextButton continueButton;
     private final TextButton newGameButton;
@@ -30,6 +34,7 @@ public class MainMenuScreen extends BaseMenuScreen {
     private final TextButton profileButton;
     private final TextButton authActionButton;
     private final TextButton submitPendingButton;
+    private final TextButton retrySyncButton;
 
     public MainMenuScreen(Main game, String initialStatus) {
         super(game);
@@ -44,10 +49,14 @@ public class MainMenuScreen extends BaseMenuScreen {
         identityLabel = new Label("", skin, "white");
         identityLabel.setAlignment(Align.center);
 
+        syncStatusLabel = new Label("", skin, "default");
+        syncStatusLabel.setAlignment(Align.center);
+
         pendingScoreLabel = new Label("", skin, "default");
         pendingScoreLabel.setAlignment(Align.center);
 
         submitPendingButton = new TextButton("Submit Pending Score", skin);
+        retrySyncButton = new TextButton("Retry Cloud Sync", skin);
 
         continueButton = new TextButton("Continue", skin);
         newGameButton = new TextButton("New Game", skin);
@@ -64,7 +73,9 @@ public class MainMenuScreen extends BaseMenuScreen {
 
         panel.add(title).padBottom(4f).row();
         panel.add(subtitle).padBottom(10f).row();
-        panel.add(identityLabel).padBottom(8f).row();
+        panel.add(identityLabel).padBottom(4f).row();
+        panel.add(syncStatusLabel).padBottom(4f).row();
+        panel.add(retrySyncButton).width(280f).height(30f).padBottom(6f).row();
         panel.add(pendingScoreLabel).padBottom(6f).row();
         panel.add(submitPendingButton).width(280f).height(30f).padBottom(12f).row();
 
@@ -112,7 +123,9 @@ public class MainMenuScreen extends BaseMenuScreen {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
                 if (AuthSession.getInstance().isLoggedIn()) {
+                    SaveManager.getInstance().setSyncStatusListener(null);
                     AuthSession.getInstance().clear();
+                    SaveManager.getInstance().onLogout();
                     game.showLoginScreen("Logged out. Local save progression remains intact.");
                 } else {
                     game.showLoginScreen(null);
@@ -127,10 +140,25 @@ public class MainMenuScreen extends BaseMenuScreen {
             }
         });
 
+        retrySyncButton.addListener(new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent event, Actor actor) {
+                retryCloudSync();
+            }
+        });
+
         exitButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
                 Gdx.app.exit();
+            }
+        });
+
+        // Register sync-status listener so the badge updates automatically.
+        SaveManager.getInstance().setSyncStatusListener(new SaveManager.SyncStatusListener() {
+            @Override
+            public void onSyncStatusChanged(SaveManager.SyncStatus status) {
+                updateSyncStatusBadge(status);
             }
         });
 
@@ -154,6 +182,9 @@ public class MainMenuScreen extends BaseMenuScreen {
             authActionButton.setText("Sign In / Register");
         }
 
+        // Refresh sync badge from current status.
+        updateSyncStatusBadge(SaveManager.getInstance().getSyncStatus());
+
         boolean hasSave = SaveManager.getInstance().hasSaveFile();
         boolean canContinue = hasSave || session.isLoggedIn();
         continueButton.setDisabled(!canContinue);
@@ -171,6 +202,56 @@ public class MainMenuScreen extends BaseMenuScreen {
             pendingScoreLabel.setVisible(false);
             submitPendingButton.setVisible(false);
         }
+    }
+
+    /** Updates the visual sync-status badge based on the given {@link SaveManager.SyncStatus}. */
+    private void updateSyncStatusBadge(SaveManager.SyncStatus status) {
+        if (!AuthSession.getInstance().isLoggedIn()) {
+            syncStatusLabel.setText("");
+            syncStatusLabel.setVisible(false);
+            retrySyncButton.setVisible(false);
+            return;
+        }
+        syncStatusLabel.setVisible(true);
+        boolean canRetry = (status == SaveManager.SyncStatus.FAILED || status == SaveManager.SyncStatus.PENDING);
+        retrySyncButton.setVisible(canRetry);
+        retrySyncButton.setDisabled(status == SaveManager.SyncStatus.SYNCING);
+        switch (status) {
+            case SYNCED:
+                syncStatusLabel.setText("Cloud: Synced");
+                syncStatusLabel.setColor(Color.LIME);
+                break;
+            case PENDING:
+                syncStatusLabel.setText("Cloud: Pending upload");
+                syncStatusLabel.setColor(Color.GOLD);
+                break;
+            case SYNCING:
+                syncStatusLabel.setText("Cloud: Syncing...");
+                syncStatusLabel.setColor(Color.SKY);
+                break;
+            case FAILED:
+                syncStatusLabel.setText("Cloud: Sync failed");
+                syncStatusLabel.setColor(Color.CORAL);
+                break;
+            default:
+                syncStatusLabel.setText("");
+                break;
+        }
+    }
+
+    private void retryCloudSync() {
+        if (!AuthSession.getInstance().isLoggedIn()) {
+            return;
+        }
+        retrySyncButton.setDisabled(true);
+        setStatus(statusLabel, "Retrying cloud sync...", Color.SKY);
+        SaveManager.getInstance().synchronizeAfterAuth(new SaveManager.SyncCallback() {
+            @Override
+            public void onComplete(boolean synced, String message) {
+                setStatus(statusLabel, message, synced ? Color.LIME : Color.CORAL);
+                refreshMenuState();
+            }
+        });
     }
 
     private void handleNewGameClicked() {
@@ -206,6 +287,7 @@ public class MainMenuScreen extends BaseMenuScreen {
         if (session.isLoggedIn()) {
             info.append("Username: ").append(session.getUsername()).append("\n");
             info.append("Status: Authenticated (JWT active)\n");
+            info.append("Cloud: ").append(saveManager.getSyncStatus().name()).append("\n");
         } else {
             info.append("Username: Guest\n");
             info.append("Status: Offline Guest Mode\n");
@@ -271,5 +353,12 @@ public class MainMenuScreen extends BaseMenuScreen {
     public void show() {
         super.show();
         refreshMenuState();
+    }
+
+    @Override
+    public void dispose() {
+        // Detach the listener so the GC can collect this screen once it is disposed.
+        SaveManager.getInstance().setSyncStatusListener(null);
+        super.dispose();
     }
 }

@@ -12,6 +12,36 @@ CREATE TABLE IF NOT EXISTS public.scores (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Consolidate historical per-run rows before enforcing one score row per user.
+WITH ranked AS (
+    SELECT id,
+           SUM(score) OVER (PARTITION BY user_id) AS total_score,
+           ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY created_at ASC, id ASC) AS row_number
+    FROM public.scores
+), updated AS (
+    UPDATE public.scores s
+    SET score = ranked.total_score
+    FROM ranked
+    WHERE s.id = ranked.id AND ranked.row_number = 1
+    RETURNING s.id
+)
+DELETE FROM public.scores s
+USING ranked
+WHERE s.id = ranked.id AND ranked.row_number > 1;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'uq_scores_user_id'
+          AND conrelid = 'public.scores'::regclass
+    ) THEN
+        ALTER TABLE public.scores
+            ADD CONSTRAINT uq_scores_user_id UNIQUE (user_id);
+    END IF;
+END $$;
+
 CREATE INDEX IF NOT EXISTS scores_leaderboard_idx
     ON public.scores (score DESC, created_at ASC);
 CREATE INDEX IF NOT EXISTS scores_user_created_idx

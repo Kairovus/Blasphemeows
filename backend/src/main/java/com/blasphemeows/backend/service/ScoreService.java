@@ -6,6 +6,7 @@ import com.blasphemeows.backend.model.Score;
 import com.blasphemeows.backend.model.User;
 import com.blasphemeows.backend.repository.ScoreRepository;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,9 +22,16 @@ public class ScoreService {
 
     @Transactional
     public ScoreResponse submit(User user, ScoreRequest request) {
-        Score score = new Score();
-        score.setUser(user);
-        score.setScore(request.getScore());
+        Optional<Score> existing = scoreRepository.findByUserId(user.getId());
+        Score score;
+        if (existing.isPresent()) {
+            score = existing.get();
+            score.setScore(score.getScore() + request.getScore());
+        } else {
+            score = new Score();
+            score.setUser(user);
+            score.setScore(request.getScore());
+        }
         scoreRepository.save(score);
         return toResponse(score);
     }

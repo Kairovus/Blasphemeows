@@ -1,6 +1,7 @@
 package com.Blasphemeows.screen;
 
 import com.Blasphemeows.Main;
+import com.Blasphemeows.core.SaveManager;
 import com.Blasphemeows.net.ApiClient;
 import com.Blasphemeows.net.AuthSession;
 import com.badlogic.gdx.Input;
@@ -18,6 +19,15 @@ import com.badlogic.gdx.utils.Align;
 /**
  * Login screen supporting username/password authentication, registration navigation,
  * and offline guest play.
+ *
+ * <p>After a successful login the screen:
+ * <ol>
+ *   <li>Fetches the account's cloud save (GET /api/game-save).</li>
+ *   <li>If a cloud save exists, imports it into the account-specific local slot.</li>
+ *   <li>If no cloud save exists but the player has a local guest save, migrates it
+ *       (uploads it as the new cloud save for the account).</li>
+ *   <li>Navigates to the main menu only after the synchronization decision is made.</li>
+ * </ol>
  */
 public class LoginScreen extends BaseMenuScreen {
     private final TextField usernameField;
@@ -132,13 +142,36 @@ public class LoginScreen extends BaseMenuScreen {
         ApiClient.getInstance().login(username, password, new ApiClient.ApiCallback() {
             @Override
             public void onComplete(boolean success, String responseBody, String errorMessage) {
-                setBusy(false);
-                if (success) {
-                    passwordField.setText("");
-                    game.showMainMenuScreen("Signed in as " + AuthSession.getInstance().getUsername() + ".");
-                } else {
+                if (!success) {
+                    setBusy(false);
                     setStatus(statusLabel, errorMessage != null ? errorMessage : "Sign in failed.", Color.CORAL);
+                    return;
                 }
+                passwordField.setText("");
+                // Auth is set; now synchronise cloud save before navigating away.
+                synchroniseAfterLogin();
+            }
+        });
+    }
+
+    /**
+     * Fetches the cloud save immediately after successful login and decides:
+     * <ul>
+     *   <li>Cloud save found → import it, go to main menu.</li>
+     *   <li>No cloud save + guest save exists → migrate guest save, go to main menu.</li>
+     *   <li>No cloud save, no guest save → go to main menu (new account).</li>
+     *   <li>Network error → go to main menu in offline mode (existing local save intact).</li>
+     * </ul>
+     */
+    private void synchroniseAfterLogin() {
+        setStatus(statusLabel, "Syncing cloud save...", Color.SKY);
+        SaveManager.getInstance().synchronizeAfterAuth(new SaveManager.SyncCallback() {
+            @Override
+            public void onComplete(boolean synced, String statusMessage) {
+                if (game.getScreen() != LoginScreen.this) return;
+                setBusy(false);
+                String accountName = AuthSession.getInstance().getUsername();
+                game.showMainMenuScreen("Signed in as " + accountName + ". " + statusMessage);
             }
         });
     }

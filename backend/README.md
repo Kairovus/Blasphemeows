@@ -16,8 +16,8 @@ Simple Spring Boot API for authentication, score submission, and a global leader
 |--------|------|------|-------------|
 | POST | `/api/auth/register` | No | Create account (`username`, `password`) |
 | POST | `/api/auth/login` | No | Login, returns JWT |
-| POST | `/api/scores` | JWT | Submit score `{ "score": 12345 }` (user from token) |
-| GET | `/api/scores/me` | JWT | Your score history |
+| POST | `/api/scores` | JWT | Add points `{ "score": 12345 }` to the user's cumulative score |
+| GET | `/api/scores/me` | JWT | Your cumulative score row |
 | GET | `/api/game-save` | JWT | Load your account save (204 if none exists) |
 | PUT | `/api/game-save` | JWT | Create or replace your account save |
 | DELETE | `/api/game-save` | JWT | Delete your account save |
