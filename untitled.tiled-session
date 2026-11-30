@@ -10,16 +10,16 @@
     "fileStates": {
         "assets/maps/main_hub.tmx": {
             "expandedObjectLayers": [
-                5,
-                6,
                 7,
-                8
+                5,
+                8,
+                6
             ],
-            "scale": 0.5,
-            "selectedLayer": 4,
+            "scale": 0.33,
+            "selectedLayer": 3,
             "viewCenter": {
-                "x": 1999,
-                "y": 542
+                "x": 806.060606060606,
+                "y": 448.48484848484844
             }
         },
         "assets/maps/main_hub_rev.tmx": {
