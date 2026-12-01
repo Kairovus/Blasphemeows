@@ -319,7 +319,7 @@ public class AssetManager {
         if (pPlayer != null) registerRegion("portrait_player", new TextureRegion(pPlayer));
 
         Texture pSaint = loadTexture("portraits/crooked_saint.png");
-        if (pSaint != null) registerRegion("portrait_crooked_saint", new TextureRegion(pSaint));
+        if (pSaint != null) registerRegion("portrait_crooked_saint", new TextureRegioSaint));
 
         Texture pMonk = loadTexture("portraits/temple_monk.png");
         if (pMonk != null) registerRegion("portrait_temple_monk", new TextureRegion(pMonk));
