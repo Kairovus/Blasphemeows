@@ -1,5 +1,5 @@
 {
-    "activeFile": "",
+    "activeFile": "assets/maps/forgotten_temple.tmx",
     "expandedProjectPaths": [
         "assets/maps",
         "assets/tilesets",
@@ -8,6 +8,14 @@
     ],
     "file.lastUsedOpenFilter": "All Files (*)",
     "fileStates": {
+        "assets/maps/forgotten_temple.tmx": {
+            "scale": 0.4863802083333333,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 908.7540825614393,
+                "y": 314.56872088665216
+            }
+        },
         "assets/maps/main_hub.tmx": {
             "expandedObjectLayers": [
                 7,
@@ -55,11 +63,14 @@
     "map.tileWidth": 16,
     "map.width": 70,
     "openFiles": [
+        "assets/maps/main_hub.tmx",
+        "assets/maps/forgotten_temple.tmx"
     ],
     "project": "untitled.tiled-project",
     "property.type": "string",
     "recentFiles": [
         "assets/maps/main_hub.tmx",
+        "assets/maps/forgotten_temple.tmx",
         "assets/tilesets/blasphemeows_solid_tileset.tsx",
         "assets/tilesets/BasicTiles.tsx",
         "assets/maps/main_hub_rev.tmx",
