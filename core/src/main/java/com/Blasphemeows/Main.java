@@ -24,6 +24,7 @@ import com.Blasphemeows.core.SaveData;
 import com.Blasphemeows.core.SaveManager;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.enemy.ShieldBulwark;
+import com.Blasphemeows.enemy.ShurikenNinja;
 import com.Blasphemeows.enemy.TempleMonk;
 import com.Blasphemeows.enemy.TrainingDummy;
 import com.Blasphemeows.enemy.factory.AshenFoundryEnemyFactory;
@@ -93,6 +94,12 @@ public class Main extends ApplicationAdapter {
     private static final float MONK_SCALE = 0.66f;
     // Jarak (px sprite asli) dari garis kaki ke tepi bawah sel sprite.
     private static final float MONK_FEET_PAD = 12f;
+
+    // Skala sprite Bull Ninja (Shuriken Ninja). Idle/attack/roll/run memakai sel yang sama (92x76),
+    // jadi cukup ubah angka ini kalau mau ninja lebih besar / kecil.
+    private static final float NINJA_SCALE = 1.1f; // disamakan proporsi kepalanya dengan Corrupted Monk
+    // Jarak (px sprite asli) dari garis kaki ke tepi bawah sel sprite.
+    private static final float NINJA_FEET_PAD = 4f;
 
     @Override
     public void create() {
@@ -516,12 +523,15 @@ public class Main extends ApplicationAdapter {
             }
         }
 
-        // Render Enemies (Kotak untuk Shadow Ninja, Diving Harpy, TrainingDummy; Corrupted Monk pakai sprite)
+        // Render Enemies (Kotak untuk Shadow Ninja, Diving Harpy, TrainingDummy; Corrupted Monk & Shuriken Ninja pakai sprite)
         for (Enemy enemy : activeEnemies) {
             boolean isMonk = enemy.getName().toLowerCase().contains("monk");
             boolean hasMonkSprite = isMonk && AssetManager.getInstance().getAnimation("monk_idle") != null;
 
-            if (!hasMonkSprite) {
+            boolean hasNinjaSprite = enemy instanceof ShurikenNinja
+                && AssetManager.getInstance().getAnimation("ninja_idle") != null;
+
+            if (!hasMonkSprite && !hasNinjaSprite) {
                 if (enemy.isFrozen()) {
                     shapeRenderer.setColor(Color.SKY);
                 } else if (enemy.isStunnedOrFrozen()) {
@@ -629,6 +639,69 @@ public class Main extends ApplicationAdapter {
                 }
                 batch.setColor(Color.WHITE);
             }
+        }
+
+        // --- 2A-2. RENDER ENEMY SPRITES (Shuriken Ninja / Bull Ninja) ---
+        for (Enemy enemy : activeEnemies) {
+            if (!enemy.isAlive() || !(enemy instanceof ShurikenNinja)) continue;
+            if (AssetManager.getInstance().getAnimation("ninja_idle") == null) continue;
+
+            ShurikenNinja ninja = (ShurikenNinja) enemy;
+
+            // Pilih animasi: guling hindar > lempar > lari > idle
+            String nKey = "ninja_idle";
+            if (ninja.isRolling() && AssetManager.getInstance().getAnimation("ninja_roll") != null) {
+                nKey = "ninja_roll";
+            } else if (ninja.isThrowing() && AssetManager.getInstance().getAnimation("ninja_attack") != null) {
+                nKey = "ninja_attack";
+            } else if (ninja.isMoving() && AssetManager.getInstance().getAnimation("ninja_walk") != null) {
+                nKey = "ninja_walk";
+            }
+
+            String nPrevKey = enemyLastAnimMap.getOrDefault(enemy, "");
+            float nAnimTime = enemyAnimTimeMap.getOrDefault(enemy, 0f);
+            if (!nKey.equals(nPrevKey)) {
+                nAnimTime = 0f;
+                enemyLastAnimMap.put(enemy, nKey);
+            } else {
+                nAnimTime += delta;
+            }
+            enemyAnimTimeMap.put(enemy, nAnimTime);
+
+            Animation<TextureRegion> nAnim = AssetManager.getInstance().getAnimation(nKey);
+            TextureRegion nFrame = nAnim.getKeyFrame(nAnimTime, nKey.equals("ninja_idle") || nKey.equals("ninja_walk"));
+
+            if (enemy.isFrozen()) {
+                batch.setColor(Color.SKY);
+            } else if (enemy.isStunnedOrFrozen()) {
+                batch.setColor(Color.YELLOW);
+            } else {
+                batch.setColor(Color.WHITE);
+            }
+
+            // Menghadap player; saat guling/jalan, menghadap arah gerak (sprite menghadap arah lari)
+            boolean nFacingRight;
+            if (ninja.isRolling()) {
+                nFacingRight = ninja.getRollDir() > 0f;
+            } else if (ninja.isMoving()) {
+                nFacingRight = ninja.getMoveDir() > 0f;
+            } else {
+                nFacingRight = player.getX() >= enemy.getX();
+            }
+
+            // Semua sheet ninja berukuran sel sama & badan sudah di-anchor di tengah sel
+            float nDrawW = nFrame.getRegionWidth() * NINJA_SCALE;
+            float nDrawH = nFrame.getRegionHeight() * NINJA_SCALE;
+            float nDrawX = enemy.getX() + (enemy.getWidth() / 2f) - (nDrawW / 2f);
+            float nDrawY = enemy.getY() - (NINJA_FEET_PAD * NINJA_SCALE);
+
+            // Sprite asli menghadap kanan -> flip (scaleX = -1) kalau menghadap kiri.
+            // Origin di tengah-bawah (kaki) supaya flip bertumpu di kaki.
+            float nOriginX = nDrawW / 2f;
+            float nOriginY = NINJA_FEET_PAD * NINJA_SCALE;
+            batch.draw(nFrame, nDrawX, nDrawY, nOriginX, nOriginY, nDrawW, nDrawH,
+                nFacingRight ? 1f : -1f, 1f, 0f);
+            batch.setColor(Color.WHITE);
         }
 
         // --- 2B. RENDER PLAYER SPRITE (Si Meong) ---
