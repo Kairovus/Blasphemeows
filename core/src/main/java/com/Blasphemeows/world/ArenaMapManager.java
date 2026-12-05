@@ -284,9 +284,11 @@ public class ArenaMapManager implements Disposable {
         if (lower.equals("ranged") || lower.equals("enemy_ranged") || lower.startsWith("ranged_")) {
             return "ranged";
         }
-        if (lower.equals("special") || lower.equals("enemy_special") || lower.startsWith("special_")
-                || lower.equals("boss") || lower.equals("enemy_boss")) {
+        if (lower.equals("special") || lower.equals("enemy_special") || lower.startsWith("special_")) {
             return "special";
+        }
+        if (lower.equals("boss") || lower.equals("enemy_boss") || lower.startsWith("boss_")) {
+            return "boss";
         }
         return null;
     }

@@ -12,4 +12,9 @@ public abstract class EnemyFactory {
     public abstract Enemy createRangedEnemy(float x, float y);
     public abstract Enemy createSpecialEnemy(float x, float y);
     public abstract String getRegionName();
+
+    /** Regional boss wilayah ini. Default null: wilayah yang boss-nya belum dibuat tidak memunculkan boss. */
+    public Enemy createBoss(float x, float y) {
+        return null;
+    }
 }

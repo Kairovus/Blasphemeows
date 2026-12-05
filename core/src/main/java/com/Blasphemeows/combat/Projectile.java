@@ -14,7 +14,8 @@ public class Projectile {
         SHURIKEN(Color.LIGHT_GRAY, 14f, 14f, false, "Shuriken"),
         MOLTEN_SLAG(Color.ORANGE, 18f, 18f, true, "Molten Slag"),
         FIREBALL(Color.FIREBRICK, 20f, 20f, false, "Fireball"),
-        GLACIAL_ORB(Color.CYAN, 22f, 22f, false, "Glacial Orb");
+        GLACIAL_ORB(Color.CYAN, 22f, 22f, false, "Glacial Orb"),
+        SHOCKWAVE(Color.GOLD, 40f, 26f, false, "Shockwave");
 
         private final Color color;
         private final float width;
@@ -48,8 +49,9 @@ public class Projectile {
     private final Type type;
     private float lifetime;
     private boolean active = true;
+    private float age = 0f;   // detik sejak dilempar (untuk animasi putaran shuriken)
 
-    private static final float GRAVITY = -650f;
+    public static final float GRAVITY = -650f;
 
     public Projectile(float x, float y, float vx, float vy, float damage, float lifetime, boolean isHostile, Type type) {
         this.x = x;
@@ -66,6 +68,7 @@ public class Projectile {
 
     public void update(float delta, float groundY) {
         if (!active) return;
+        age += delta;
 
         if (type.isAffectedByGravity()) {
             velocityY += GRAVITY * delta;
@@ -134,5 +137,7 @@ public class Projectile {
     public boolean isHostile() { return isHostile; }
     public Type getType() { return type; }
     public boolean isActive() { return active; }
+    public float getVelocityX() { return velocityX; }
+    public float getAge() { return age; }
     public void deactivate() { this.active = false; }
 }

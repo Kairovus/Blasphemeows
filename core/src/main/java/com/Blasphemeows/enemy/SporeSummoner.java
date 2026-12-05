@@ -1,79 +1,90 @@
 package com.Blasphemeows.enemy;
 
+import com.Blasphemeows.enemy.ai.ApproachState;
+import com.Blasphemeows.enemy.ai.EnemyActionStrategy;
+import com.Blasphemeows.enemy.ai.KeepDistanceMovement;
 import com.Blasphemeows.player.Player;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Branch 3: Overgrown Spire - Summoner
- * SporeSummoner: Conjures aggressive spore minions into battle.
+ * Overgrown Spire - Summoner.
+ * Menjaga jarak (>=160 px) dan memanggil SporeMinion tiap 5 detik (maksimal 4 minion hidup sekaligus).
+ * Minion dimasukkan ke daftar musuh aktif lewat queueSpawn(), sehingga bisa dilihat, diserang, dan dikalahkan
+ * seperti musuh biasa.
+ *
+ * State : Reposition -> Summon -> Reposition
+ * Strategy: KeepDistanceMovement + SummonAction
  */
 public class SporeSummoner extends Enemy {
-    private float summonTimer = 0f;
-    private float summonWindup;
-    private final float summonInterval = 5.0f;
-    private final List<SporeMinion> spawnedMinions = new ArrayList<SporeMinion>();
+    private static final int MAX_MINIONS = 4;
+    private final List<SporeMinion> minions = new ArrayList<SporeMinion>();
 
     public SporeSummoner(float x, float y) {
         super("Spore Summoner", x, y, 32f, 52f, 85, 60f);
+
+        ApproachState reposition = new ApproachState("Summoner Reposition", new KeepDistanceMovement(160f, 400f));
+        reposition.addOption(new SummonAction(), "Summoner Summon");
+        stateMachine.start(this, reposition);
     }
 
-    @Override
-    public void update(float delta, Player player) {
-        updateStatusEffects(delta);
-        if (isStunnedOrFrozen() || !isAlive() || player == null) {
-            updateMinions(delta, player);
-            return;
+    private int aliveMinions() {
+        for (int i = minions.size() - 1; i >= 0; i--) {
+            if (!minions.get(i).isAlive()) minions.remove(i);
         }
-
-        facingRight = player.getX() > x;
-        float distToPlayer = Math.abs(player.getX() - x);
-
-        // Keep distance
-        if (distToPlayer < 160f) {
-            x += (facingRight ? -1f : 1f) * moveSpeed * delta;
-        }
-
-        if (telegraphingAttack) {
-            summonWindup += delta;
-            if (summonWindup >= 0.65f) {
-                telegraphingAttack = false;
-                summonWindup = 0f;
-                summonTimer = 0f;
-                spawnMinion();
-            }
-        } else {
-            summonTimer += delta;
-            if (summonTimer >= summonInterval) {
-                telegraphingAttack = true;
-                summonWindup = 0f;
-            }
-        }
-
-        updateMinions(delta, player);
+        return minions.size();
     }
 
     private void spawnMinion() {
-        if (spawnedMinions.size() < 4) {
-            SporeMinion minion = new SporeMinion(x + (facingRight ? 24f : -24f), y);
-            spawnedMinions.add(minion);
-            System.out.println("🍄✨ [Spore Summoner] Summoned a toxic Spore Minion!");
-        }
-    }
-
-    private void updateMinions(float delta, Player player) {
-        for (int i = spawnedMinions.size() - 1; i >= 0; i--) {
-            SporeMinion minion = spawnedMinions.get(i);
-            minion.update(delta, player);
-            if (!minion.isAlive()) {
-                com.Blasphemeows.score.ScoreTracker.getInstance().addKill(minion);
-                spawnedMinions.remove(i);
-            }
-        }
+        if (aliveMinions() >= MAX_MINIONS) return;
+        SporeMinion minion = new SporeMinion(x + (facingRight ? 24f : -24f), groundY);
+        minions.add(minion);
+        queueSpawn(minion);
+        System.out.println("[Spore Summoner] Summoned a toxic Spore Minion!");
     }
 
     public List<SporeMinion> getSpawnedMinions() {
-        return spawnedMinions;
+        return minions;
+    }
+
+    private class SummonAction implements EnemyActionStrategy {
+        private static final float WINDUP = 0.65f;
+        private static final float RECOVERY = 0.35f;
+        private float timer;
+        private boolean summoned;
+
+        @Override
+        public boolean isInRange(Enemy self, Player target) {
+            return aliveMinions() < MAX_MINIONS;
+        }
+
+        @Override
+        public float getCooldown() {
+            return 5.0f;
+        }
+
+        @Override
+        public void begin(Enemy self, Player target) {
+            timer = 0f;
+            summoned = false;
+            self.setTelegraphing(true);
+        }
+
+        @Override
+        public boolean update(Enemy self, Player target, float delta) {
+            timer += delta;
+            if (!summoned && timer >= WINDUP) {
+                summoned = true;
+                self.setTelegraphing(false);
+                spawnMinion();
+            }
+            return summoned && timer >= WINDUP + RECOVERY;
+        }
+
+        @Override
+        public void end(Enemy self) {
+            self.setTelegraphing(false);
+        }
     }
 }

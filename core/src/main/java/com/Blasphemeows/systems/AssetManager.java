@@ -243,11 +243,33 @@ public class AssetManager {
 
     // ---------- Init semua aset ----------
 
+    /** Memuat texture apa adanya (tanpa menghapus background) untuk sheet yang sudah transparan. */
+    public Texture loadRawTexture(String filename) {
+        if (textureMap.containsKey(filename)) return textureMap.get(filename);
+        if (Gdx.files != null && Gdx.files.internal(filename).exists()) {
+            Texture texture = new Texture(Gdx.files.internal(filename));
+            textureMap.put(filename, texture);
+            return texture;
+        }
+        return null;
+    }
+
+    /** Sprite proyektil. Shuriken diambil dari sheet 64x64 (desain 4 bilah melengkung di kiri atas). */
+    public void registerProjectileSprites() {
+        Texture sheet = loadRawTexture("projectiles/shuriken_sheet.png");
+        if (sheet != null) {
+            // Potongan (x, y, w, h). Untuk mencoba desain lain di sheet, cukup ubah empat angka ini.
+            textureRegionMap.put("Shuriken", new TextureRegion(sheet, 2, 2, 17, 17));
+        } else if (Gdx.app != null) {
+            Gdx.app.error("AssetManager", "File projectiles/shuriken_sheet.png tidak ditemukan di folder assets/!");
+        }
+    }
+
     public void init() {
         // ---- PLAYER (Si Meong Custom Sheets) ----
         registerMultiRowAnimation("Meong_Idle",  "Si Meong/Meong_Idle.png",   2, 6, 0, 0, 0.12f, Animation.PlayMode.LOOP);
         registerMultiRowAnimation("Meong_Run",   "Si Meong/Meong_Run.png",    2, 6, 0, 0, 0.09f, Animation.PlayMode.LOOP);
-        registerMultiRowAnimation("Meong_Dash",  "Si Meong/Meong_Dash.png",   1, 4, 0, 0, 0.055f, Animation.PlayMode.NORMAL);
+        registerMultiRowAnimation("Meong_Dash",  "Si Meong/Meong_Dash.png",   1, 6, 0, 0, 0.04f, Animation.PlayMode.NORMAL);  // 6 frame, sel 339x306 (sama dengan Run)
         registerMultiRowAnimation("Meong_Light", "Si Meong/Meong_Attack.png", 5, 5, 0, 1, 0.04f, Animation.PlayMode.NORMAL);
         registerMultiRowAnimation("Meong_Heavy", "Si Meong/Meong_Attack.png", 5, 5, 2, 3, 0.06f, Animation.PlayMode.NORMAL);
 
@@ -267,10 +289,60 @@ public class AssetManager {
         // ---- ENEMY: TempleMonk / Corrupted Monk (Dog Skull High-Res) ----
         // Semua sheet monk memakai SEL SERAGAM 276x208 px (badan di tengah sel, kaki di baris ke-196),
         // jadi idle / walk / attack / dash otomatis berukuran sama saat digambar.
-        registerGridRowAnimation("monk_idle",   "Monk/CorruptedMonk_Idle.png",   1, 7, 0, 7, 0.13f, Animation.PlayMode.LOOP);      // 7 frame (1x7)
-        registerMultiRowAnimation("monk_walk",  "Monk/CorruptedMonk_Walk.png",   3, 5, 0, 2, 0.07f, Animation.PlayMode.LOOP);      // 15 frame (3 baris x 5 kolom)
-        registerGridRowAnimation("monk_attack", "Monk/CorruptedMonk_Attack.png", 2, 4, 0, 4, 0.09f, Animation.PlayMode.NORMAL);    // 4 frame tusukan (baris 1)
-        registerGridRowAnimation("monk_dash",   "Monk/CorruptedMonk_Attack.png", 2, 4, 1, 3, 0.08f, Animation.PlayMode.NORMAL);    // 3 frame lunge/dash (baris 2)
+        registerGridRowAnimation("monk_idle",   "Enemies/Monk/CorruptedMonk_Idle.png",   1, 7, 0, 7, 0.13f, Animation.PlayMode.LOOP);      // 7 frame (1x7)
+        registerMultiRowAnimation("monk_walk",  "Enemies/Monk/CorruptedMonk_Walk.png",   3, 5, 0, 2, 0.07f, Animation.PlayMode.LOOP);      // 15 frame (3 baris x 5 kolom)
+        registerGridRowAnimation("monk_attack", "Enemies/Monk/CorruptedMonk_Attack.png", 2, 4, 0, 4, 0.09f, Animation.PlayMode.NORMAL);    // 4 frame tusukan (baris 1)
+        registerGridRowAnimation("monk_dash",   "Enemies/Monk/CorruptedMonk_Attack.png", 2, 4, 1, 3, 0.08f, Animation.PlayMode.NORMAL);    // 3 frame lunge/dash (baris 2)
+
+        // ---- ENEMY: Shadow Ninja / Bull Ninja ----
+        // Semua sheet ninja memakai SEL SERAGAM 92x76 px (badan di tengah sel, kaki di baris ke-72),
+        // jadi idle / attack / roll / run otomatis berukuran sama saat digambar.
+        registerMultiRowAnimation("ninja_idle",   "Enemies/Ninja/BullNinja_Idle.png",   3, 4, 0, 2, 0.10f, Animation.PlayMode.LOOP);     // 12 frame (3 baris x 4 kolom)
+        registerGridRowAnimation("ninja_attack",  "Enemies/Ninja/BullNinja_Attack.png", 1, 10, 0, 10, 0.06f, Animation.PlayMode.NORMAL); // 10 frame lempar shuriken (1x10)
+        registerMultiRowAnimation("ninja_roll",   "Enemies/Ninja/BullNinja_Roll.png",   4, 4, 0, 3, 0.03f, Animation.PlayMode.NORMAL);   // 16 frame guling (4x4) = 0.48 detik
+        registerMultiRowAnimation("ninja_walk",   "Enemies/Ninja/BullNinja_Run.png",    2, 4, 0, 1, 0.07f, Animation.PlayMode.LOOP);     // lari: 8 frame (2 baris x 4 kolom)
+
+        // ---- ENEMY: Diving Harpy ----
+        // Sheet 3x3 (8 frame, sel kanan-bawah kosong). Kepala selalu di titik yang sama di tiap sel,
+        // jadi pergantian frame tidak membuat sprite goyang.
+        //  baris 0: sayap terangkat | baris 1: sayap ke tengah / turun | baris 2: miring (meluncur)
+        // harpy_fly  : siklus kepak, dipakai saat melayang & naik kembali
+        registerCoordAnimation("harpy_fly", "Enemies/Harpy/DivingHarpy_Fly.png", 3, 3,
+            new int[][] { {0,1}, {0,2}, {1,0}, {1,1}, {1,2}, {1,1}, {1,0}, {0,2} },
+            0.09f, Animation.PlayMode.LOOP);
+        // harpy_dive : pose miring meluncur, dipakai saat menukik ke pemain
+        registerCoordAnimation("harpy_dive", "Enemies/Harpy/DivingHarpy_Fly.png", 3, 3,
+            new int[][] { {2,0}, {2,1} },
+            0.07f, Animation.PlayMode.LOOP);
+
+        // ---- BOSS: Fallen Abbot (Forgotten Temple) ----
+        // Sel 384x384, badan di tengah sel, telapak kaki 24 px dari bawah sel. Baru ada idle;
+        // serangan sementara memakai idle + efek dari kode (lihat GameScreen.drawAbbotSprite).
+        registerMultiRowAnimation("abbot_idle", "Enemies/Abbot/FallenAbbot_Idle.png", 2, 4, 0, 1, 0.12f, Animation.PlayMode.LOOP); // 8 frame
+        // Intro saat bangun (1.6 dtk): jongkok -> bangkit -> mengaum -> mengepal; berhenti di frame terakhir
+        registerMultiRowAnimation("abbot_awaken", "Enemies/Abbot/FallenAbbot_Awaken.png", 1, 4, 0, 0, 0.35f, Animation.PlayMode.NORMAL);
+        // Ganti fase (1.2 dtk): api membesar sampai seluruh badan terbakar
+        registerMultiRowAnimation("abbot_phase", "Enemies/Abbot/FallenAbbot_PhaseShift.png", 1, 4, 0, 0, 0.27f, Animation.PlayMode.NORMAL);
+        // Jalan: 8 frame loop (sel 384x384) = 4 pose langkah x 2 variasi api, jadi api berkobar 2x lebih cepat dari langkah
+        registerMultiRowAnimation("abbot_walk", "Enemies/Abbot/FallenAbbot_Walk.png", 1, 8, 0, 0, 0.085f, Animation.PlayMode.LOOP);
+        // Sheet serangan: frame dipilih manual di GameScreen.drawAbbotSprite berdasarkan fase hitbox.
+        // Semua sel tinggi 384, badan di tengah sel, kaki di garis yang sama dengan idle.
+        registerMultiRowAnimation("abbot_combo",  "Enemies/Abbot/FallenAbbot_Combo.png",  1, 8, 0, 0, 0.10f, Animation.PlayMode.NORMAL); // sel 768
+        registerMultiRowAnimation("abbot_palm",   "Enemies/Abbot/FallenAbbot_Palm.png",   1, 7, 0, 0, 0.10f, Animation.PlayMode.NORMAL); // sel 1152; frame 6 = pose dorong telapak tanpa api
+        // Api semburan Flame Palm (terpisah dari badan supaya bisa diputar ke arah pemain). Titik telapak = (75, 95) dari kiri-atas
+        registerMultiRowAnimation("abbot_flame_beam", "Enemies/Abbot/FallenAbbot_FlameBeam.png", 1, 1, 0, 0, 1f, Animation.PlayMode.NORMAL);
+        registerMultiRowAnimation("abbot_charge", "Enemies/Abbot/FallenAbbot_Charge.png", 1, 6, 0, 0, 0.10f, Animation.PlayMode.NORMAL); // sel 768
+        registerMultiRowAnimation("abbot_pillar", "Enemies/Abbot/FallenAbbot_Pillar.png", 1, 8, 0, 0, 0.10f, Animation.PlayMode.NORMAL); // sel 768
+        // VFX Fallen Abbot (dari background hitam, sudah transparan)
+        registerMultiRowAnimation("vfx_pillar", "Enemies/Abbot/FallenAbbot_FirePillar.png", 1, 8, 0, 0, 0.10f, Animation.PlayMode.NORMAL); // sel 96x336
+        registerMultiRowAnimation("vfx_wave",   "Enemies/Abbot/FallenAbbot_FireWave.png",   1, 4, 0, 0, 0.08f, Animation.PlayMode.LOOP);   // sel 112x64, merayap ke kanan
+        registerMultiRowAnimation("vfx_impact", "Enemies/Abbot/FallenAbbot_Impact.png",     1, 5, 0, 0, 0.09f, Animation.PlayMode.NORMAL); // sel 208x144
+        // Terpukul: 0 kena, 1 terpental + debu, 2-3 berlutut, 4 menopang tanah, 5 bangkit, 6 kuda-kuda.
+        // Dipakai untuk stagger (semua frame) dan kematian (0-3 lalu memudar).
+        registerMultiRowAnimation("abbot_hurt",   "Enemies/Abbot/FallenAbbot_Hurt.png",   1, 7, 0, 0, 0.10f, Animation.PlayMode.NORMAL); // sel 768
+
+        // ---- PROJECTILE: Shuriken (sheet sudah transparan, jadi dimuat tanpa penghapusan background) ----
+        registerProjectileSprites();
 
         // ---- ENEMY: ForgeBrute ----
         registerAnimationFromSheet("brute_idle",   "sprites/forge_brute.png", 48, 60, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);

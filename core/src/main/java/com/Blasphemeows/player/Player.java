@@ -261,6 +261,10 @@ public class Player {
     }
 
     public void applyRootTrap() {
+        if (godMode) {
+            attributes.notifyCombatLog("[GOD MODE] Root trap ignored.");
+            return;
+        }
         if (!invincible && !(stateMachine.getCurrentState() instanceof RootedState)) {
             comboManager.resetCombo();
             stateMachine.changeState(new RootedState());
@@ -285,7 +289,23 @@ public class Player {
         }
     }
 
+    // DEBUG: God Mode (F10). Pemain tidak menerima damage dan tidak bisa terjerat akar,
+    // supaya pola serangan musuh/boss bisa diamati dengan tenang. Matikan sebelum rilis.
+    private boolean godMode = false;
+
+    public boolean isGodMode() {
+        return godMode;
+    }
+
+    public void setGodMode(boolean godMode) {
+        this.godMode = godMode;
+    }
+
     public void takeDamage(int dmg) {
+        if (godMode) {
+            attributes.notifyCombatLog("[GOD MODE] Blocked " + dmg + " damage.");
+            return;
+        }
         if (invincible) {
             attributes.notifyCombatLog("🛡️ Attack dodged via invincibility frame (i-frame)!");
             return;

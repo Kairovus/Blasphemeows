@@ -108,6 +108,16 @@ public class AttackState implements PlayerState {
         return attackData != null ? attackData.getName() : "Attacking";
     }
 
+    /** Total durasi serangan (startup + active + recovery), dipakai PlayerAnimator. */
+    public float getTotalDuration() {
+        return totalDuration;
+    }
+
+    /** Waktu yang sudah berjalan sejak serangan dimulai, dipakai PlayerAnimator. */
+    public float getElapsed() {
+        return timer;
+    }
+
     public AttackData getAttackData() {
         return attackData;
     }

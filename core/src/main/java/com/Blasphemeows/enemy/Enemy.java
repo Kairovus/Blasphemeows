@@ -1,5 +1,8 @@
 package com.Blasphemeows.enemy;
 
+import com.Blasphemeows.combat.Hitbox;
+import com.Blasphemeows.enemy.ai.EnemyState;
+import com.Blasphemeows.enemy.ai.EnemyStateMachine;
 import com.Blasphemeows.player.Player;
 import com.Blasphemeows.score.EnemyScoreType;
 
@@ -35,6 +38,17 @@ public abstract class Enemy {
     // Active attack hitbox / danger zone
     protected com.Blasphemeows.combat.Hitbox currentAttackHitbox = null;
     protected boolean telegraphingAttack;
+    private float attackHitboxOffsetY;
+    private boolean attackConnected;
+
+    // Enemy AI (State Pattern): tiap musuh punya state machine sendiri
+    protected final EnemyStateMachine stateMachine = new EnemyStateMachine();
+    protected float groundY;
+    protected boolean facingLocked;
+    protected boolean awardsReward = true;
+    private final java.util.List<Enemy> pendingSpawns = new java.util.ArrayList<Enemy>();
+    // Hitbox serangan tambahan yang aktif bersamaan (mis. beberapa pilar boss); ikut digambar di debug overlay
+    protected final java.util.List<Hitbox> extraAttackHitboxes = new java.util.ArrayList<Hitbox>();
 
     public Enemy(String name, float x, float y, float width, float height, int maxHp, float moveSpeed) {
         this.name = name;
@@ -45,9 +59,106 @@ public abstract class Enemy {
         this.maxHp = maxHp;
         this.hp = maxHp;
         this.moveSpeed = moveSpeed;
+        this.groundY = y;
     }
 
-    public abstract void update(float delta, Player player);
+    /**
+     * Template method: urutan update yang sama untuk semua musuh
+     * (status effect -> interupsi stun -> arah hadap -> state machine).
+     * Subclass cukup mendaftarkan state/strategy di konstruktornya.
+     */
+    public void update(float delta, Player player) {
+        updateStatusEffects(delta);
+        if (!isAlive() || player == null) return;
+        if (isStunnedOrFrozen()) {
+            onInterrupted(delta);
+            return;
+        }
+        if (!facingLocked) {
+            facingRight = player.getX() > x;
+        }
+        stateMachine.update(this, player, delta);
+    }
+
+    /** Dipanggil tiap frame saat musuh sedang stun/freeze: batalkan aksi yang sedang berjalan. */
+    protected void onInterrupted(float delta) {
+        telegraphingAttack = false;
+        facingLocked = false;
+        stateMachine.interrupt(this);
+        clearAttackHitbox();
+    }
+
+    // ---- API untuk EnemyState / EnemyActionStrategy ----
+    public void changeState(EnemyState next) {
+        stateMachine.changeState(this, next);
+    }
+
+    public String getStateName() {
+        return stateMachine.getCurrentStateName();
+    }
+
+    public void moveX(float dx) { this.x += dx; }
+    public void lockFacing(boolean locked) { this.facingLocked = locked; }
+    public void setFacingRight(boolean facingRight) { this.facingRight = facingRight; }
+    public void setTelegraphing(boolean telegraphing) { this.telegraphingAttack = telegraphing; }
+    public void setVulnerableWindow(boolean vulnerable) { this.isVulnerableWindow = vulnerable; }
+    public void setFrontShield(boolean shield) { this.hasFrontShield = shield; }
+    public float getMoveSpeed() { return moveSpeed; }
+    public float getGroundY() { return groundY; }
+    public boolean awardsReward() { return awardsReward; }
+    public java.util.List<Hitbox> getExtraAttackHitboxes() { return extraAttackHitboxes; }
+
+    /** Mati tanpa memberi XP/skor (mis. minion yang meledak sendiri). */
+    public void defeatWithoutReward() {
+        this.awardsReward = false;
+        this.hp = 0;
+    }
+
+    /** Musuh baru yang dimunculkan musuh ini (mis. minion); GameScreen memindahkannya ke daftar musuh aktif. */
+    public void queueSpawn(Enemy enemy) {
+        if (enemy != null) pendingSpawns.add(enemy);
+    }
+
+    public void drainPendingSpawns(java.util.List<Enemy> out) {
+        if (!pendingSpawns.isEmpty()) {
+            out.addAll(pendingSpawns);
+            pendingSpawns.clear();
+        }
+    }
+
+    /** Mulai serangan berbasis hitbox; hitbox diposisikan di depan musuh dengan offset Y tertentu. */
+    public void startAttackHitbox(Hitbox hitbox, float offsetY) {
+        this.currentAttackHitbox = hitbox;
+        this.attackHitboxOffsetY = offsetY;
+        this.attackConnected = false;
+        placeAttackHitbox();
+    }
+
+    private void placeAttackHitbox() {
+        if (currentAttackHitbox == null) return;
+        float hbX = facingRight ? (x + width) : (x - currentAttackHitbox.getWidth());
+        currentAttackHitbox.setPosition(hbX, y + attackHitboxOffsetY);
+    }
+
+    /** Ikuti musuh, majukan fase hitbox, lalu beri damage ke pemain bila fase ACTIVE mengenai pemain. */
+    public void updateAttackHitbox(float delta, Player player) {
+        if (currentAttackHitbox == null) return;
+        placeAttackHitbox();
+        currentAttackHitbox.update(delta);
+        resolveAttackHit(player);
+    }
+
+    /** Satu ayunan hanya bisa mengenai pemain satu kali. Damage tetap melewati i-frame lewat Player.takeDamage. */
+    public boolean resolveAttackHit(Player player) {
+        Hitbox hb = currentAttackHitbox;
+        if (hb == null || attackConnected || player == null || !hb.isDamageActive()) return false;
+        if (hb.overlaps(player.getX(), player.getY(), player.getWidth(), player.getHeight())) {
+            attackConnected = true;
+            player.takeDamage((int) hb.getDamage());
+            return true;
+        }
+        return false;
+    }
 
     public void updateStatusEffects(float delta) {
         if (stunTimer > 0f) {
@@ -155,5 +266,6 @@ public abstract class Enemy {
             currentAttackHitbox.deactivate();
             currentAttackHitbox = null;
         }
+        attackConnected = false;
     }
 }
