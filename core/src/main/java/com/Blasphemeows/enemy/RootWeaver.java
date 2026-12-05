@@ -38,6 +38,7 @@ public class RootWeaver extends Enemy {
         private static final float ZONE_HEIGHT = 48f;
         private Hitbox zone;
         private float zoneX;
+        private float zoneY;
         private boolean trapped;
 
         @Override
@@ -54,9 +55,10 @@ public class RootWeaver extends Enemy {
         public void begin(Enemy self, Player target) {
             trapped = false;
             zoneX = target.getX() + target.getWidth() / 2f - ZONE_WIDTH / 2f;
-            zone = new Hitbox(zoneX, self.getGroundY(), ZONE_WIDTH, ZONE_HEIGHT, 0f, 1.0f, 0.25f, 0.35f, false);
+            zoneY = target.getY(); // akar tumbuh dari pijakan pemain (tanah atau platform)
+            zone = new Hitbox(zoneX, zoneY, ZONE_WIDTH, ZONE_HEIGHT, 0f, 1.0f, 0.25f, 0.35f, false);
             self.startAttackHitbox(zone, 0f);
-            zone.setPosition(zoneX, self.getGroundY());
+            zone.setPosition(zoneX, zoneY);
             self.lockFacing(true);
             self.setTelegraphing(true);
             System.out.println("[Root Weaver] Chanting: roots will erupt at the player's position (1.0s telegraph)");
@@ -64,7 +66,7 @@ public class RootWeaver extends Enemy {
 
         @Override
         public boolean update(Enemy self, Player target, float delta) {
-            zone.setPosition(zoneX, self.getGroundY());
+            zone.setPosition(zoneX, zoneY);
             zone.update(delta);
             self.setTelegraphing(zone.getCurrentPhase() == Hitbox.Phase.STARTUP);
             if (!trapped && zone.isDamageActive()

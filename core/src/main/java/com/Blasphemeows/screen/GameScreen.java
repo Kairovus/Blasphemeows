@@ -9,6 +9,7 @@ import com.Blasphemeows.core.Checkpoint;
 import com.Blasphemeows.core.GameManager;
 import com.Blasphemeows.core.SaveData;
 import com.Blasphemeows.core.SaveManager;
+import com.Blasphemeows.enemy.DivingHarpy;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.enemy.ShieldBulwark;
 import com.Blasphemeows.enemy.ShurikenNinja;
@@ -125,6 +126,11 @@ public class GameScreen extends ScreenAdapter {
     // Skala sprite Bull Ninja (Shadow Ninja). Idle/attack/roll/run memakai sel yang sama (92x76).
     private static final float NINJA_SCALE = 1.1f;
     private static final float NINJA_FEET_PAD = 4f;
+    // Skala sprite Diving Harpy (semua frame memakai sel yang sama).
+    private static final float HARPY_SCALE = 0.42f;
+    // Titik pusat badan harpy di dalam sel (px sprite asli, dari kiri-atas sel); ditempel ke tengah hitbox 36x36.
+    private static final float HARPY_BODY_CX = 135f;
+    private static final float HARPY_BODY_CY = 94f;
     private String lastAnimKey = "";
 
     // World entities
@@ -1032,8 +1038,10 @@ public class GameScreen extends ScreenAdapter {
             boolean hasMonkSprite = isMonk && AssetManager.getInstance().getAnimation("monk_idle") != null;
             boolean hasNinjaSprite = enemy instanceof ShurikenNinja
                     && AssetManager.getInstance().getAnimation("ninja_idle") != null;
+            boolean hasHarpySprite = enemy instanceof DivingHarpy
+                    && AssetManager.getInstance().getAnimation("harpy_fly") != null;
 
-            if (!hasMonkSprite && !hasNinjaSprite) {
+            if (!hasMonkSprite && !hasNinjaSprite && !hasHarpySprite) {
                 if (enemy.isFrozen()) {
                     shapeRenderer.setColor(Color.SKY);
                 } else if (enemy.isStunnedOrFrozen()) {
@@ -1297,6 +1305,32 @@ public class GameScreen extends ScreenAdapter {
         batch.setColor(Color.WHITE);
     }
 
+    /** Diving Harpy: pose miring saat menukik, kepak sayap selain itu. */
+    private void drawHarpySprite(DivingHarpy harpy, float delta) {
+        AssetManager am = AssetManager.getInstance();
+        if (am.getAnimation("harpy_fly") == null) return;
+
+        String key = "harpy_fly";
+        if (harpy.isDiving() && am.getAnimation("harpy_dive") != null) {
+            key = "harpy_dive";
+        }
+
+        float t = advanceEnemyAnim(harpy, key, delta);
+        TextureRegion frame = am.getAnimation(key).getKeyFrame(t, true);
+
+        tintForStatus(harpy);
+        float w = frame.getRegionWidth() * HARPY_SCALE;
+        float h = frame.getRegionHeight() * HARPY_SCALE;
+        // Titik pusat badan di sel ditempel ke tengah hitbox; flip bertumpu di titik itu
+        float originX = HARPY_BODY_CX * HARPY_SCALE;
+        float originY = h - HARPY_BODY_CY * HARPY_SCALE; // y libGDX naik ke atas
+        float centerX = harpy.getX() + harpy.getWidth() / 2f;
+        float centerY = harpy.getY() + harpy.getHeight() / 2f;
+        batch.draw(frame, centerX - originX, centerY - originY, originX, originY, w, h,
+                harpy.isFacingRight() ? 1f : -1f, 1f, 0f);
+        batch.setColor(Color.WHITE);
+    }
+
     private void renderCharacterSprites(float delta) {
         batch.setProjectionMatrix(worldCamera.combined);
         batch.begin();
@@ -1312,6 +1346,8 @@ public class GameScreen extends ScreenAdapter {
                 drawMonkSprite((TempleMonk) enemy, delta);
             } else if (enemy instanceof ShurikenNinja) {
                 drawNinjaSprite((ShurikenNinja) enemy, delta);
+            } else if (enemy instanceof DivingHarpy) {
+                drawHarpySprite((DivingHarpy) enemy, delta);
             }
         }
 

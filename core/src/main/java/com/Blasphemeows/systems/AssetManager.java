@@ -302,6 +302,19 @@ public class AssetManager {
         registerMultiRowAnimation("ninja_roll",   "Enemies/Ninja/BullNinja_Roll.png",   4, 4, 0, 3, 0.03f, Animation.PlayMode.NORMAL);   // 16 frame guling (4x4) = 0.48 detik
         registerMultiRowAnimation("ninja_walk",   "Enemies/Ninja/BullNinja_Run.png",    2, 4, 0, 1, 0.07f, Animation.PlayMode.LOOP);     // lari: 8 frame (2 baris x 4 kolom)
 
+        // ---- ENEMY: Diving Harpy ----
+        // Sheet 3x3 (8 frame, sel kanan-bawah kosong). Kepala selalu di titik yang sama di tiap sel,
+        // jadi pergantian frame tidak membuat sprite goyang.
+        //  baris 0: sayap terangkat | baris 1: sayap ke tengah / turun | baris 2: miring (meluncur)
+        // harpy_fly  : siklus kepak, dipakai saat melayang & naik kembali
+        registerCoordAnimation("harpy_fly", "Enemies/Harpy/DivingHarpy_Fly.png", 3, 3,
+            new int[][] { {0,1}, {0,2}, {1,0}, {1,1}, {1,2}, {1,1}, {1,0}, {0,2} },
+            0.09f, Animation.PlayMode.LOOP);
+        // harpy_dive : pose miring meluncur, dipakai saat menukik ke pemain
+        registerCoordAnimation("harpy_dive", "Enemies/Harpy/DivingHarpy_Fly.png", 3, 3,
+            new int[][] { {2,0}, {2,1} },
+            0.07f, Animation.PlayMode.LOOP);
+
         // ---- PROJECTILE: Shuriken (sheet sudah transparan, jadi dimuat tanpa penghapusan background) ----
         registerProjectileSprites();
 
