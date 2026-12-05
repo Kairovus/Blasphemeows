@@ -264,6 +264,11 @@ public class AssetManager {
         registerGridRowAnimation("Meong_LLH_3", "Si Meong/Meong_Combo_LLH.png", 3, 6, 2, 5, 0.055f, Animation.PlayMode.NORMAL);
         registerLompatAnimations();
 
+        // ---- SEISMIC SLAM (2 baris x 4 kolom = 8 frame, sel seragam 288x288) ----
+        // Frame dipilih manual oleh SeismicSlamState.getSlamFrame() mengikuti fase gerakan,
+        // jadi frameDuration di sini nggak dipakai (cuma buat daftar frame-nya).
+        registerMultiRowAnimation("Meong_Slam", "Si Meong/Meong_SeismicSlam.png", 2, 4, 0, 1, 0.08f, Animation.PlayMode.NORMAL);
+
         // ---- ENEMY: TempleMonk / Corrupted Monk (Dog Skull High-Res) ----
         // Semua sheet monk memakai SEL SERAGAM 276x208 px (badan di tengah sel, kaki di baris ke-196),
         // jadi idle / walk / attack / dash otomatis berukuran sama saat digambar.
@@ -293,11 +298,14 @@ public class AssetManager {
             new int[][] { {2,0}, {2,1} },
             0.07f, Animation.PlayMode.LOOP);
 
-        // ---- ENEMY: ForgeBrute ----
-        registerAnimationFromSheet("brute_idle",   "sprites/forge_brute.png", 48, 60, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);
-        registerAnimationFromSheet("brute_walk",   "sprites/forge_brute.png", 48, 60, 1, 0, 6, 0.12f, Animation.PlayMode.LOOP);
-        registerAnimationFromSheet("brute_windup", "sprites/forge_brute.png", 48, 60, 2, 0, 3, 0.20f, Animation.PlayMode.NORMAL);
-        registerAnimationFromSheet("brute_slam",   "sprites/forge_brute.png", 48, 60, 3, 0, 3, 0.08f, Animation.PlayMode.NORMAL);
+        // ---- ENEMY: ForgeBrute (Lionhead Blacksmith) ----
+        // Semua sheet Lionhead memakai SEL SERAGAM 247x172 px. Di tiap sel tengah badan ada di kolom 85
+        // dan kaki napak di baris 163 (dari atas), jadi idle / walk / attack otomatis sejajar.
+        registerMultiRowAnimation("lion_idle",   "Enemies/Lionhead/Lionhead_Idle.png",   2, 5, 0, 1, 0.12f, Animation.PlayMode.LOOP);   // 10 frame (2 baris x 5 kolom)
+        registerMultiRowAnimation("lion_walk",   "Enemies/Lionhead/Lionhead_Walk.png",   2, 6, 0, 1, 0.09f, Animation.PlayMode.LOOP);   // 12 frame (2 baris x 6 kolom), 1 siklus = 2 langkah kanan-kiri
+        // 28 frame (4 baris x 7 kolom). Frame dipilih manual dari timer ForgeBrute:
+        // frame 0..10 = ancang-ancang, frame 11..27 = hantam tanah + bangkit.
+        registerMultiRowAnimation("lion_attack", "Enemies/Lionhead/Lionhead_Attack.png", 4, 7, 0, 3, 0.06f, Animation.PlayMode.NORMAL);
 
         // ---- ENEMY: ShieldBulwark ----
         registerAnimationFromSheet("bulwark_idle",     "sprites/shield_bulwark.png", 44, 56, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);

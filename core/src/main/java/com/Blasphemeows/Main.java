@@ -24,6 +24,7 @@ import com.Blasphemeows.core.SaveData;
 import com.Blasphemeows.core.SaveManager;
 import com.Blasphemeows.enemy.DivingHarpy;
 import com.Blasphemeows.enemy.Enemy;
+import com.Blasphemeows.enemy.ForgeBrute;
 import com.Blasphemeows.enemy.ShieldBulwark;
 import com.Blasphemeows.enemy.ShurikenNinja;
 import com.Blasphemeows.enemy.TempleMonk;
@@ -116,6 +117,25 @@ public class Main extends ApplicationAdapter {
     // tengah hitbox musuh, jadi hitbox 36x36 selalu pas di badan harpy.
     private static final float HARPY_BODY_CX = 135f;
     private static final float HARPY_BODY_CY = 94f;
+
+    // Skala sprite Seismic Slam (sheet 1152x576, sel 288x288). Skala seragam (nggak di-stretch),
+    // 0.32 = tinggi badan Meong kira-kira sama dengan Meong_Idle. Naik/turunkan kalau kegedean/kekecilan.
+    private static final float SLAM_SCALE = 0.32f;
+    // Titik kaki + tengah badan di dalam sel (px sheet, dari kiri-atas sel). Titik ini ditempel ke
+    // tengah-bawah hitbox player, jadi kaki Meong selalu pas di lantai di semua frame.
+    private static final float SLAM_ANCHOR_X = 150f;
+    private static final float SLAM_ANCHOR_Y = 249f;
+
+    // Skala sprite Forge Brute (Lionhead Blacksmith). Idle/walk/attack memakai sel yang sama (247x172),
+    // jadi cukup ubah angka ini kalau mau brute lebih besar / kecil. 0.7 = tinggi badan +-80 px.
+    private static final float LION_SCALE = 0.7f;
+    // Titik anchor di dalam sel (px sprite asli, dari kiri-atas sel): tengah badan & garis kaki.
+    // Titik ini ditempel ke tengah-bawah hitbox brute, jadi kaki selalu napak di lantai.
+    private static final float LION_BODY_X = 85f;
+    private static final float LION_FEET_Y = 163f;
+    // Pembagian frame animasi attack (lihat ForgeBrute.WINDUP_TIME / RECOVER_TIME)
+    private static final int LION_WINDUP_FRAMES = 11;   // frame 0..10
+    private static final int LION_ATTACK_FRAMES = 28;   // total frame di sheet
 
     @Override
     public void create() {
@@ -550,7 +570,10 @@ public class Main extends ApplicationAdapter {
             boolean hasHarpySprite = enemy instanceof DivingHarpy
                 && AssetManager.getInstance().getAnimation("harpy_fly") != null;
 
-            if (!hasMonkSprite && !hasNinjaSprite && !hasHarpySprite) {
+            boolean hasLionSprite = enemy instanceof ForgeBrute
+                && AssetManager.getInstance().getAnimation("lion_idle") != null;
+
+            if (!hasMonkSprite && !hasNinjaSprite && !hasHarpySprite && !hasLionSprite) {
                 if (enemy.isFrozen()) {
                     shapeRenderer.setColor(Color.SKY);
                 } else if (enemy.isStunnedOrFrozen()) {
@@ -782,6 +805,75 @@ public class Main extends ApplicationAdapter {
             batch.setColor(Color.WHITE);
         }
 
+        // --- 2A-4. RENDER ENEMY SPRITES (Forge Brute / Lionhead Blacksmith) ---
+        for (Enemy enemy : activeEnemies) {
+            if (!enemy.isAlive() || !(enemy instanceof ForgeBrute)) continue;
+            if (AssetManager.getInstance().getAnimation("lion_idle") == null) continue;
+
+            ForgeBrute brute = (ForgeBrute) enemy;
+
+            // Pilih animasi: serang (ancang-ancang / hantam) > jalan > idle
+            boolean attacking = (brute.isWindingUp() || brute.isRecovering())
+                && AssetManager.getInstance().getAnimation("lion_attack") != null;
+            String lKey = "lion_idle";
+            if (attacking) {
+                lKey = "lion_attack";
+            } else if (brute.isMoving() && AssetManager.getInstance().getAnimation("lion_walk") != null) {
+                lKey = "lion_walk";
+            }
+
+            String lPrevKey = enemyLastAnimMap.getOrDefault(enemy, "");
+            float lAnimTime = enemyAnimTimeMap.getOrDefault(enemy, 0f);
+            if (!lKey.equals(lPrevKey)) {
+                lAnimTime = 0f;
+                enemyLastAnimMap.put(enemy, lKey);
+            } else {
+                lAnimTime += delta;
+            }
+            enemyAnimTimeMap.put(enemy, lAnimTime);
+
+            Animation<TextureRegion> lAnim = AssetManager.getInstance().getAnimation(lKey);
+            TextureRegion lFrame;
+            if (attacking) {
+                // Frame attack diambil dari timer brute, jadi gada kena tanah tepat saat damage masuk
+                TextureRegion[] atk = lAnim.getKeyFrames();
+                int idx;
+                if (brute.isWindingUp()) {
+                    idx = (int) (brute.getWindupProgress() * LION_WINDUP_FRAMES);
+                    idx = Math.min(idx, LION_WINDUP_FRAMES - 1);
+                } else {
+                    int recoverFrames = LION_ATTACK_FRAMES - LION_WINDUP_FRAMES;
+                    idx = LION_WINDUP_FRAMES + Math.min((int) (brute.getRecoverProgress() * recoverFrames), recoverFrames - 1);
+                }
+                lFrame = atk[Math.min(idx, atk.length - 1)];
+            } else {
+                lFrame = lAnim.getKeyFrame(lAnimTime, true);
+            }
+
+            if (enemy.isFrozen()) {
+                batch.setColor(Color.SKY);
+            } else if (enemy.isStunnedOrFrozen()) {
+                batch.setColor(Color.YELLOW);
+            } else {
+                batch.setColor(Color.WHITE);
+            }
+
+            // Sprite asli menghadap kanan -> flip kalau menghadap kiri.
+            // Arah hadap ikut brute (dikunci selama serangan).
+            boolean lFacingRight = brute.facesRight();
+
+            float lDrawW = lFrame.getRegionWidth() * LION_SCALE;
+            float lDrawH = lFrame.getRegionHeight() * LION_SCALE;
+            // Titik tengah badan + kaki di sel -> ditempel ke tengah-bawah hitbox (y libGDX naik ke atas)
+            float lOriginX = LION_BODY_X * LION_SCALE;
+            float lOriginY = (lFrame.getRegionHeight() - LION_FEET_Y) * LION_SCALE;
+            float lAnchorX = enemy.getX() + enemy.getWidth() / 2f;
+            float lAnchorY = enemy.getY();
+            batch.draw(lFrame, lAnchorX - lOriginX, lAnchorY - lOriginY, lOriginX, lOriginY, lDrawW, lDrawH,
+                lFacingRight ? 1f : -1f, 1f, 0f);
+            batch.setColor(Color.WHITE);
+        }
+
         // --- 2B. RENDER PLAYER SPRITE (Si Meong) ---
         String animKey = "Meong_Idle";
         PlayerState state = player.getStateMachine().getCurrentState();
@@ -813,6 +905,9 @@ public class Main extends ApplicationAdapter {
 
         } else if (state instanceof DashState) {
             animKey = "Meong_Dash";
+        } else if (state instanceof SeismicSlamState
+            && AssetManager.getInstance().getAnimation("Meong_Slam") != null) {
+            animKey = "Meong_Slam";
         } else if (state instanceof JumpState || state instanceof SeismicSlamState) {
             animKey = (player.getVelocityY() > -60f) ? "Meong_MauLompat" : "Meong_Lompat";
         } else if (state instanceof MoveState) {
@@ -835,7 +930,14 @@ public class Main extends ApplicationAdapter {
         if (currentAnim != null) {
             TextureRegion frame = currentAnim.getKeyFrame(playerAnimTime);
 
-            if (player.isInvincible()) {
+            // Seismic Slam: frame dipilih berdasarkan fase (naik / menukik / impact / recovery)
+            boolean isSlamAnim = lookupKey.equals("Meong_Slam") && state instanceof SeismicSlamState;
+            if (isSlamAnim) {
+                TextureRegion[] slamFrames = currentAnim.getKeyFrames();
+                frame = slamFrames[Math.min(((SeismicSlamState) state).getSlamFrame(), slamFrames.length - 1)];
+            }
+
+            if (player.isInvincible() && !isSlamAnim) { // slam kebal selama animasi, jangan di-tint biar sprite-nya kelihatan
                 batch.setColor(Color.CYAN);
             } else if (state instanceof RootedState) {
                 batch.setColor(Color.BROWN);
@@ -855,7 +957,15 @@ public class Main extends ApplicationAdapter {
             float xOffset;
             float drawY;
 
-            if (isLompatAnim) {
+            if (isSlamAnim) {
+                // Skala seragam; titik kaki/badan (SLAM_ANCHOR) ditempel ke tengah-bawah player.
+                // xOffset dihitung supaya titik itu tetap di tengah player walau sprite di-flip.
+                drawW = frame.getRegionWidth() * SLAM_SCALE;
+                drawH = frame.getRegionHeight() * SLAM_SCALE;
+                float anchorOffX = (drawW / 2f) - (SLAM_ANCHOR_X * SLAM_SCALE);
+                xOffset = player.isFacingRight() ? anchorOffX : -anchorOffX;
+                drawY = player.getY() - (drawH - (SLAM_ANCHOR_Y * SLAM_SCALE));
+            } else if (isLompatAnim) {
                 drawW = 62f;
                 drawH = 78f;
                 xOffset = player.isFacingRight() ? 2f : -2f;
