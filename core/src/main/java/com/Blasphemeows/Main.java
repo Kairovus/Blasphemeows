@@ -94,6 +94,13 @@ public class Main extends ApplicationAdapter {
     private static final float MONK_SCALE = 0.66f;
     // Jarak (px sprite asli) dari garis kaki ke tepi bawah sel sprite.
     private static final float MONK_FEET_PAD = 12f;
+    // Sprite idle monk digambar lebih kecil di sheet-nya (kepala sedikit lebih kecil dari di sheet walk),
+    // jadi di-zoom supaya kepalanya sama besar dengan pas jalan. Acuan = animasi walk.
+    // Kalau kepala idle masih kelihatan beda, naikin/turunin angka ini (1.1 = +10%).
+    private static final float MONK_IDLE_SCALE_MULT = 1.1f;
+    // Posisi tengah badan (px sel asli, sprite menghadap kanan) buat nyamain posisi horizontal idle vs walk.
+    private static final float MONK_WALK_BODY_CX = 146f;
+    private static final float MONK_IDLE_BODY_CX = 150f;
 
     // Skala sprite Bull Ninja (Shuriken Ninja). Idle/attack/roll/run memakai sel yang sama (92x76),
     // jadi cukup ubah angka ini kalau mau ninja lebih besar / kecil.
@@ -626,10 +633,21 @@ public class Main extends ApplicationAdapter {
 
                 // Semua sheet monk berukuran sel sama & badan sudah di-anchor di tengah sel,
                 // jadi ukuran + posisi kaki otomatis konsisten di idle / walk / attack / dash.
-                float eDrawW = eFrame.getRegionWidth() * MONK_SCALE;
-                float eDrawH = eFrame.getRegionHeight() * MONK_SCALE;
-                float eDrawX = enemy.getX() + (enemy.getWidth() / 2f) - (eDrawW / 2f);
-                float eDrawY = enemy.getY() - (MONK_FEET_PAD * MONK_SCALE);
+                // Idle di-zoom (MONK_IDLE_SCALE_MULT) biar kepalanya sama besar dengan walk.
+                // Zoom dilakukan dari titik kaki + tengah badan, jadi kaki tetap napak & nggak geser.
+                boolean isIdleAnim = enemyAnimKey.equals("monk_idle");
+                float drawScale = MONK_SCALE * (isIdleAnim ? MONK_IDLE_SCALE_MULT : 1f);
+                float srcBodyCx = isIdleAnim ? MONK_IDLE_BODY_CX : MONK_WALK_BODY_CX;
+                float cellHalf = eFrame.getRegionWidth() / 2f;
+                float eDrawW = eFrame.getRegionWidth() * drawScale;
+                float eDrawH = eFrame.getRegionHeight() * drawScale;
+                float anchorX = enemy.getX() + (enemy.getWidth() / 2f);
+                // Posisi tengah badan target = posisi tengah badan walk (acuan)
+                float walkOffset = (MONK_WALK_BODY_CX - cellHalf) * MONK_SCALE;
+                float eDrawX = enemyFacingRight
+                    ? (anchorX + walkOffset) - srcBodyCx * drawScale
+                    : (anchorX - walkOffset) + srcBodyCx * drawScale - eDrawW;
+                float eDrawY = enemy.getY() - (MONK_FEET_PAD * drawScale);
 
                 // Sprite asli menghadap kanan -> flip kalau menghadap kiri
                 if (enemyFacingRight) {
