@@ -47,6 +47,8 @@ public abstract class Enemy {
     protected boolean facingLocked;
     protected boolean awardsReward = true;
     private final java.util.List<Enemy> pendingSpawns = new java.util.ArrayList<Enemy>();
+    // Hitbox serangan tambahan yang aktif bersamaan (mis. beberapa pilar boss); ikut digambar di debug overlay
+    protected final java.util.List<Hitbox> extraAttackHitboxes = new java.util.ArrayList<Hitbox>();
 
     public Enemy(String name, float x, float y, float width, float height, int maxHp, float moveSpeed) {
         this.name = name;
@@ -104,6 +106,7 @@ public abstract class Enemy {
     public float getMoveSpeed() { return moveSpeed; }
     public float getGroundY() { return groundY; }
     public boolean awardsReward() { return awardsReward; }
+    public java.util.List<Hitbox> getExtraAttackHitboxes() { return extraAttackHitboxes; }
 
     /** Mati tanpa memberi XP/skor (mis. minion yang meledak sendiri). */
     public void defeatWithoutReward() {
@@ -112,7 +115,7 @@ public abstract class Enemy {
     }
 
     /** Musuh baru yang dimunculkan musuh ini (mis. minion); GameScreen memindahkannya ke daftar musuh aktif. */
-    protected void queueSpawn(Enemy enemy) {
+    public void queueSpawn(Enemy enemy) {
         if (enemy != null) pendingSpawns.add(enemy);
     }
 

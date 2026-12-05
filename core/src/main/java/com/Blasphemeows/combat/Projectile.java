@@ -14,7 +14,8 @@ public class Projectile {
         SHURIKEN(Color.LIGHT_GRAY, 14f, 14f, false, "Shuriken"),
         MOLTEN_SLAG(Color.ORANGE, 18f, 18f, true, "Molten Slag"),
         FIREBALL(Color.FIREBRICK, 20f, 20f, false, "Fireball"),
-        GLACIAL_ORB(Color.CYAN, 22f, 22f, false, "Glacial Orb");
+        GLACIAL_ORB(Color.CYAN, 22f, 22f, false, "Glacial Orb"),
+        SHOCKWAVE(Color.GOLD, 40f, 26f, false, "Shockwave");
 
         private final Color color;
         private final float width;

@@ -4,6 +4,7 @@ import com.Blasphemeows.enemy.DivingHarpy;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.enemy.ShurikenNinja;
 import com.Blasphemeows.enemy.TempleMonk;
+import com.Blasphemeows.enemy.boss.FallenAbbotBoss;
 
 /**
  * Concrete Factory for Branch 1: The Forgotten Temple.
@@ -23,6 +24,11 @@ public class ForgottenTempleEnemyFactory extends EnemyFactory {
     @Override
     public Enemy createSpecialEnemy(float x, float y) {
         return new DivingHarpy(x, y);
+    }
+
+    @Override
+    public Enemy createBoss(float x, float y) {
+        return new FallenAbbotBoss(x, y);
     }
 
     @Override

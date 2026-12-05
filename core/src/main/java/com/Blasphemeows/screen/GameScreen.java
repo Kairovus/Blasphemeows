@@ -10,6 +10,13 @@ import com.Blasphemeows.core.GameManager;
 import com.Blasphemeows.core.SaveData;
 import com.Blasphemeows.core.SaveManager;
 import com.Blasphemeows.enemy.DivingHarpy;
+import com.Blasphemeows.enemy.boss.BossEnemy;
+import com.Blasphemeows.enemy.boss.FallenAbbotBoss;
+import com.Blasphemeows.enemy.ai.ComboAction;
+import com.Blasphemeows.enemy.ai.EnemyActionStrategy;
+import com.Blasphemeows.enemy.ai.FlameBlastAction;
+import com.Blasphemeows.enemy.ai.LeapSlamAction;
+import com.Blasphemeows.enemy.boss.BossObserver;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.enemy.ShieldBulwark;
 import com.Blasphemeows.enemy.ShurikenNinja;
@@ -131,11 +138,60 @@ public class GameScreen extends ScreenAdapter {
     // Titik pusat badan harpy di dalam sel (px sprite asli, dari kiri-atas sel); ditempel ke tengah hitbox 36x36.
     private static final float HARPY_BODY_CX = 135f;
     private static final float HARPY_BODY_CY = 94f;
+    // Skala sprite Fallen Abbot (sel 384x384 -> tampil 192 px) dan jarak kaki ke tepi bawah sel.
+    private static final float ABBOT_SCALE = 0.5f;
+    private static final float ABBOT_FEET_PAD = 24f;
+    // true = pakai sheet jalan (FallenAbbot_Walk.png). false = idle + langkah berat dari kode (cadangan).
+    private static final boolean ABBOT_USE_WALK_SHEET = true;
+    // Sisa tubuh boss yang kalah: animasi roboh lalu memudar (boss sendiri sudah dihapus dari daftar musuh)
+    private boolean abbotCorpseActive;
+    private float abbotCorpseTime;
+    private float abbotCorpseCenterX;
+    private float abbotCorpseY;
+    private boolean abbotCorpseFacingRight;
+    private static final float ABBOT_DEATH_HOLD = 1.6f;
+    private static final float ABBOT_DEATH_FADE = 1.2f;
+    // VFX: ledakan saat Meteor Drop mendarat {x tengah, y tanah, waktu}
+    private final List<float[]> abbotImpacts = new ArrayList<float[]>();
+    private boolean abbotWasLanding;
+    private static final float VFX_PILLAR_SCALE = 0.8f;
+    private static final float VFX_IMPACT_SCALE = 0.8f;
     private String lastAnimKey = "";
 
     // World entities
     private final List<Enemy> activeEnemies = new ArrayList<Enemy>();
     private final List<Enemy> spawnedEnemyBuffer = new ArrayList<Enemy>();
+
+    // ---- Regional boss ----
+    private BossEnemy activeBoss;
+    private String bossBannerText;
+    private float bossBannerTimer;
+    // Observer Pattern: GameScreen mendengarkan kejadian boss untuk HUD, kunci arena, dan hadiah wilayah
+    private final BossObserver bossObserver = new BossObserver() {
+        @Override
+        public void onBossAwakened(BossEnemy boss) {
+            showBossBanner(boss.getName().toUpperCase());
+            player.getAttributes().notifyCombatLog(boss.getName() + " awakens!");
+        }
+
+        @Override
+        public void onBossPhaseChanged(BossEnemy boss, int phaseNumber, String phaseName) {
+            if (phaseNumber > 1) {
+                showBossBanner(phaseName);
+            }
+            player.getAttributes().notifyCombatLog(boss.getName() + " - " + phaseName);
+        }
+
+        @Override
+        public void onBossStaggered(BossEnemy boss) {
+            player.getAttributes().notifyCombatLog(boss.getName() + " is staggered! Strike now!");
+        }
+
+        @Override
+        public void onBossDefeated(BossEnemy boss) {
+            onRegionBossDefeated(boss);
+        }
+    };
     private final List<Projectile> activeWorldProjectiles = new ArrayList<Projectile>();
     private final List<RegionPortal> activePortals = new ArrayList<RegionPortal>();
     private final List<Platform> activePlatforms = new ArrayList<Platform>();
@@ -403,6 +459,11 @@ public class GameScreen extends ScreenAdapter {
         activePortals.clear();
         activeEnemies.clear();
         spawnedEnemyBuffer.clear();
+        activeBoss = null;
+        bossBannerTimer = 0f;
+        abbotCorpseActive = false;
+        abbotImpacts.clear();
+        abbotWasLanding = false;
         activeWorldProjectiles.clear();
         activePlatforms.clear();
         activeTerrains.clear();
@@ -539,6 +600,13 @@ public class GameScreen extends ScreenAdapter {
                     activeEnemies.add(currentEnemyFactory.createRangedEnemy(es.x, es.y));
                 } else if ("special".equals(es.kind)) {
                     activeEnemies.add(currentEnemyFactory.createSpecialEnemy(es.x, es.y));
+                } else if ("boss".equals(es.kind)) {
+                    Enemy boss = currentEnemyFactory.createBoss(es.x, es.y);
+                    if (boss instanceof BossEnemy) {
+                        activeBoss = (BossEnemy) boss;
+                        activeBoss.addObserver(bossObserver);
+                        activeEnemies.add(boss);
+                    }
                 }
             }
         } else {
@@ -794,6 +862,12 @@ public class GameScreen extends ScreenAdapter {
         } else if (activeArenaMap != null) {
             activeArenaMap.resolveCollisions(player, prevX, prevY);
             activeArenaMap.clampPlayerToMap(player);
+            // Arena boss terkunci: pemain tidak bisa mundur melewati dinding arena
+            if (activeBoss != null && activeBoss.isArenaLocked() && player.getX() < activeBoss.getArenaLeftX()) {
+                player.setX(activeBoss.getArenaLeftX());
+                if (player.getVelocityX() < 0f)
+                    player.setVelocityX(0f);
+            }
         } else {
             for (Platform platform : activePlatforms) {
                 platform.resolveSolidCollision(player, prevX, prevY);
@@ -1032,6 +1106,37 @@ public class GameScreen extends ScreenAdapter {
             }
         }
 
+        // Dinding arena boss (muncul selama pertarungan)
+        if (activeBoss != null && activeBoss.isArenaLocked()) {
+            float wallX = activeBoss.getArenaLeftX() - 14f;
+            shapeRenderer.setColor(0.35f, 0.08f, 0.12f, 1f);
+            shapeRenderer.rect(wallX, activeGroundY, 14f, 260f);
+            shapeRenderer.setColor(0.85f, 0.25f, 0.30f, 1f);
+            shapeRenderer.rect(wallX + 5f, activeGroundY, 4f, 260f);
+        }
+
+        // Garis bidikan Flame Palm saat ancang-ancang (merah tipis, menebal saat bidikan terkunci)
+        if (activeBoss != null && activeBoss.getCurrentAction() instanceof FlameBlastAction) {
+            FlameBlastAction fb = (FlameBlastAction) activeBoss.getCurrentAction();
+            float dir = activeBoss.isFacingRight() ? 1f : -1f;
+            double rad = Math.toRadians(fb.getAimDeg());
+            float ox = fb.getOriginX(activeBoss);
+            float oy = fb.getOriginY(activeBoss);
+            float ex = ox + (float) Math.cos(rad) * dir * fb.getLength();
+            float ey = oy + (float) Math.sin(rad) * fb.getLength();
+            if (fb.getPhase() == FlameBlastAction.Phase.WINDUP) {
+                shapeRenderer.setColor(1f, 0.35f, 0.1f, 1f);
+                shapeRenderer.rectLine(ox, oy, ex, ey, fb.isAimLocked() ? 3f : 1f);
+            } else if (debugRender && fb.getPhase() == FlameBlastAction.Phase.ACTIVE) {
+                shapeRenderer.setColor(Color.RED);
+                for (int i = 0; i <= 12; i++) {
+                    float t = i / 12f;
+                    float r = fb.getBaseRadius() + (fb.getTipRadius() - fb.getBaseRadius()) * t;
+                    shapeRenderer.circle(ox + (ex - ox) * t, oy + (ey - oy) * t, r);
+                }
+            }
+        }
+
         // Enemies with on-enemy telegraph tint
         for (Enemy enemy : activeEnemies) {
             boolean isMonk = enemy.getName().toLowerCase().contains("monk");
@@ -1040,14 +1145,20 @@ public class GameScreen extends ScreenAdapter {
                     && AssetManager.getInstance().getAnimation("ninja_idle") != null;
             boolean hasHarpySprite = enemy instanceof DivingHarpy
                     && AssetManager.getInstance().getAnimation("harpy_fly") != null;
+            boolean hasAbbotSprite = enemy instanceof FallenAbbotBoss
+                    && AssetManager.getInstance().getAnimation("abbot_idle") != null;
 
-            if (!hasMonkSprite && !hasNinjaSprite && !hasHarpySprite) {
+            if (!hasMonkSprite && !hasNinjaSprite && !hasHarpySprite && !hasAbbotSprite) {
                 if (enemy.isFrozen()) {
                     shapeRenderer.setColor(Color.SKY);
                 } else if (enemy.isStunnedOrFrozen()) {
                     shapeRenderer.setColor(Color.YELLOW);
+                } else if (enemy instanceof BossEnemy && ((BossEnemy) enemy).isInvulnerable()) {
+                    shapeRenderer.setColor(Color.LIGHT_GRAY);
                 } else if (enemy.isTelegraphingAttack()) {
                     shapeRenderer.setColor(Color.RED);
+                } else if (enemy instanceof BossEnemy) {
+                    shapeRenderer.setColor(Color.PURPLE);
                 } else if (enemy instanceof TrainingDummy) {
                     TrainingDummy td = (TrainingDummy) enemy;
                     shapeRenderer.setColor(td.isAggressiveMode() ? Color.ORANGE : Color.YELLOW);
@@ -1084,6 +1195,14 @@ public class GameScreen extends ScreenAdapter {
             if (ehb != null && !ehb.isFinished()) {
                 shapeRenderer.setColor(ehb.getDebugColor());
                 shapeRenderer.rect(ehb.getX(), ehb.getY(), ehb.getWidth(), ehb.getHeight());
+            }
+            // Hitbox tambahan yang aktif bersamaan (mis. pilar boss)
+            boolean pillarSprite = AssetManager.getInstance().getFrames("vfx_pillar") != null;
+            for (Hitbox extra : enemy.getExtraAttackHitboxes()) {
+                if (!extra.isFinished() && (!pillarSprite || debugRender)) {
+                    shapeRenderer.setColor(extra.getDebugColor());
+                    shapeRenderer.rect(extra.getX(), extra.getY(), extra.getWidth(), extra.getHeight());
+                }
             }
         }
         shapeRenderer.end();
@@ -1305,6 +1424,275 @@ public class GameScreen extends ScreenAdapter {
         batch.setColor(Color.WHITE);
     }
 
+    /**
+     * Fallen Abbot. Animasi dipilih dari state boss:
+     *  - intro / ganti fase : abbot_awaken / abbot_phase (sekali jalan)
+     *  - serangan           : frame dari sheet serangan, dipilih berdasarkan fase hitbox
+     *                         (STARTUP = ancang-ancang, ACTIVE = kena, RECOVERY = pulih)
+     *  - bergerak / diam    : abbot_walk / abbot_idle
+     * Stagger (kuning + getar) dan freeze (biru) masih efek kode sampai sheet-nya ada.
+     */
+    private void drawAbbotSprite(FallenAbbotBoss boss, float delta) {
+        AssetManager am = AssetManager.getInstance();
+        if (am.getAnimation("abbot_idle") == null) return;
+
+        String state = boss.getStateName();
+        EnemyActionStrategy action = boss.getCurrentAction();
+        Hitbox hb = boss.getCurrentAttackHitbox();
+        Hitbox.Phase phase = hb != null ? hb.getCurrentPhase() : null;
+
+        Float prev = enemyPrevXMap.get(boss);
+        boolean moving = prev != null && Math.abs(boss.getX() - prev) > 0.3f;
+        enemyPrevXMap.put(boss, boss.getX());
+
+        // Kunci animasi per state, supaya waktu animasi reset setiap ganti serangan
+        String key;
+        if (boss.isStunnedOrFrozen() && !boss.isFrozen() && am.getAnimation("abbot_hurt") != null) key = "abbot_stagger";
+        else if ("Boss Intro".equals(state) && am.getAnimation("abbot_awaken") != null) key = "abbot_awaken";
+        else if ("Boss Phase Shift".equals(state) && am.getAnimation("abbot_phase") != null) key = "abbot_phase";
+        else if (FallenAbbotBoss.PALM_COMBO.equals(state) && am.getAnimation("abbot_combo") != null) key = "abbot_combo";
+        else if (FallenAbbotBoss.FLAME_PALM.equals(state) && am.getAnimation("abbot_palm") != null) key = "abbot_palm";
+        else if (FallenAbbotBoss.TEMPLE_CHARGE.equals(state) && am.getAnimation("abbot_charge") != null) key = "abbot_charge";
+        else if ((FallenAbbotBoss.FIRE_PILLARS.equals(state) || FallenAbbotBoss.METEOR_DROP.equals(state))
+                && am.getAnimation("abbot_pillar") != null) key = "abbot_pillar";
+        else if (FallenAbbotBoss.SUMMON.equals(state) && am.getAnimation("abbot_awaken") != null) key = "abbot_summon";
+        else if (moving && action == null && boss.isAwake()
+                && (ABBOT_USE_WALK_SHEET ? am.getAnimation("abbot_walk") != null : true)) key = "abbot_walk";
+        else key = "abbot_idle";
+
+        // Ledakan VFX tepat saat Meteor Drop menyentuh tanah
+        boolean landing = action instanceof LeapSlamAction && ((LeapSlamAction) action).isLanding();
+        if (landing && !abbotWasLanding) {
+            abbotImpacts.add(new float[] { boss.getX() + boss.getWidth() / 2f, boss.getGroundY(), 0f });
+        }
+        abbotWasLanding = landing;
+
+        float t = advanceEnemyAnim(boss, key + "#" + state, delta);
+        TextureRegion frame = pickAbbotFrame(am, key, state, action, phase, t);
+        boolean scripted = !key.equals("abbot_idle") && !key.equals("abbot_walk");
+
+        // Warna
+        float pulse = 0.5f + 0.5f * (float) Math.sin(t * 18f);
+        if (boss.isFrozen()) {
+            batch.setColor(Color.SKY);
+        } else if (boss.isStunnedOrFrozen() && !key.equals("abbot_stagger")) {
+            batch.setColor(Color.YELLOW);
+        } else if (!boss.isAwake()) {
+            batch.setColor(0.7f, 0.7f, 0.75f, 1f);
+        } else if (boss.isTelegraphingAttack() && !key.equals("abbot_awaken") && !key.equals("abbot_phase")) {
+            // ancang-ancang: semburat merah ringan di atas pose ancang-ancang
+            batch.setColor(1f, 0.7f + 0.3f * pulse, 0.7f + 0.3f * pulse, 1f);
+        } else {
+            batch.setColor(Color.WHITE);
+        }
+
+        float shakeX = 0f;
+        float scaleX = 1f;
+        float scaleY = 1f;
+        float rotation = 0f;
+        float bobY = 0f;
+        if (key.equals("abbot_walk") && !ABBOT_USE_WALK_SHEET) {
+            // Langkah berat: 2 langkah per detik. Badan turun & sedikit gepeng saat kaki menapak,
+            // naik saat melangkah, dan condong ke arah jalan.
+            float step = (float) Math.abs(Math.sin(t * Math.PI * 2f));
+            bobY = step * 4f;
+            scaleY = 0.97f + 0.03f * step;
+            scaleX = 1.02f - 0.02f * step;
+            rotation = -3f;
+        }
+        if (boss.isStunnedOrFrozen() && !boss.isFrozen() && !key.equals("abbot_stagger")) {
+            shakeX = (float) Math.sin(t * 60f) * 2f;
+        } else if (!scripted && action instanceof LeapSlamAction && ((LeapSlamAction) action).isAirborne()) {
+            scaleX = 0.94f;
+            scaleY = 1.08f;
+        }
+
+        float w = frame.getRegionWidth() * ABBOT_SCALE;
+        float h = frame.getRegionHeight() * ABBOT_SCALE;
+        float feetPad = ABBOT_FEET_PAD * ABBOT_SCALE;
+        float drawX = boss.getX() + boss.getWidth() / 2f - w / 2f + shakeX;
+        float drawY = boss.getY() - feetPad + bobY;
+        float dir = boss.isFacingRight() ? 1f : -1f;
+        // Sel lebar (combo/palm/charge/pilar) tetap berpusat di badan, jadi cukup dicenter seperti idle
+        batch.draw(frame, drawX, drawY, w / 2f, feetPad, w, h, dir * scaleX, scaleY, dir * rotation);
+        batch.setColor(Color.WHITE);
+        drawAbbotFlameBeam(boss, action);
+    }
+
+    /** Api Flame Palm: diputar sesuai bidikan, bertumpu di telapak, membesar cepat saat mulai menyembur. */
+    private void drawAbbotFlameBeam(FallenAbbotBoss boss, EnemyActionStrategy action) {
+        if (!(action instanceof FlameBlastAction)) return;
+        FlameBlastAction fb = (FlameBlastAction) action;
+        boolean active = fb.getPhase() == FlameBlastAction.Phase.ACTIVE;
+        boolean fading = fb.getPhase() == FlameBlastAction.Phase.RECOVERY && fb.getPhaseTime() < 0.15f;
+        if (!active && !fading) return;
+        TextureRegion[] beam = AssetManager.getInstance().getFrames("abbot_flame_beam");
+        if (beam == null) return;
+        TextureRegion region = beam[0];
+        float w = region.getRegionWidth() * ABBOT_SCALE;
+        float h = region.getRegionHeight() * ABBOT_SCALE;
+        float originX = 75f * ABBOT_SCALE;
+        float originY = h - 95f * ABBOT_SCALE;   // y libGDX naik ke atas
+        float grow = active ? Math.min(1f, 0.35f + fb.getPhaseTime() / 0.08f) : 1f;
+        float flicker = 1f + 0.04f * (float) Math.sin(fb.getPhaseTime() * 60f);
+        float alpha = fading ? 1f - fb.getPhaseTime() / 0.15f : 1f;
+        float dir = boss.isFacingRight() ? 1f : -1f;
+        float ox = fb.getOriginX(boss);
+        float oy = fb.getOriginY(boss);
+        batch.setColor(1f, 1f, 1f, alpha);
+        batch.draw(region, ox - originX, oy - originY, originX, originY, w, h,
+                dir * grow * flicker, flicker, dir * fb.getAimDeg());
+        batch.setColor(Color.WHITE);
+    }
+
+    /** Pilar api (frame dari fase hitbox pilar) dan ledakan pendaratan. */
+    private void drawBossVfx(float delta) {
+        AssetManager am = AssetManager.getInstance();
+        TextureRegion[] pillar = am.getFrames("vfx_pillar");
+        if (pillar != null) {
+            for (Enemy enemy : activeEnemies) {
+                for (Hitbox hb : enemy.getExtraAttackHitboxes()) {
+                    if (hb.isFinished()) continue;
+                    float p = hb.getPhaseProgress();
+                    int idx;
+                    switch (hb.getCurrentPhase()) {
+                        case STARTUP:  idx = p < 0.5f ? 0 : (p < 0.85f ? 1 : 2); break; // lingkaran bara = peringatan
+                        case ACTIVE:   idx = p < 0.35f ? 3 : (p < 0.7f ? 4 : 5); break; // pilar menyala = damage
+                        default:       idx = p < 0.5f ? 6 : 7; break;                 // padam
+                    }
+                    TextureRegion f = pillar[idx];
+                    float w = f.getRegionWidth() * VFX_PILLAR_SCALE;
+                    float h = f.getRegionHeight() * VFX_PILLAR_SCALE;
+                    float cx = hb.getX() + hb.getWidth() / 2f;
+                    float bottom = hb.getY() - 6f * VFX_PILLAR_SCALE; // dasar api di baris 330 dari 336
+                    batch.draw(f, cx - w / 2f, bottom, w, h);
+                }
+            }
+        }
+        TextureRegion[] impact = am.getFrames("vfx_impact");
+        for (int i = abbotImpacts.size() - 1; i >= 0; i--) {
+            float[] fx = abbotImpacts.get(i);
+            fx[2] += delta;
+            int idx = (int) (fx[2] / 0.09f);
+            if (impact == null || idx >= impact.length) {
+                abbotImpacts.remove(i);
+                continue;
+            }
+            TextureRegion f = impact[idx];
+            float w = f.getRegionWidth() * VFX_IMPACT_SCALE;
+            float h = f.getRegionHeight() * VFX_IMPACT_SCALE;
+            batch.draw(f, fx[0] - w / 2f, fx[1] - 4f * VFX_IMPACT_SCALE, w, h);
+        }
+    }
+
+    /** Animasi kematian Fallen Abbot: kena -> terpental -> berlutut -> roboh, lalu memudar. */
+    private void drawAbbotCorpse(float delta) {
+        if (!abbotCorpseActive) return;
+        AssetManager am = AssetManager.getInstance();
+        if (am.getFrames("abbot_hurt") == null) {
+            abbotCorpseActive = false;
+            return;
+        }
+        abbotCorpseTime += delta;
+        float t = abbotCorpseTime;
+        int index = t < 0.15f ? 0 : t < 0.40f ? 1 : t < 0.70f ? 2 : 3;
+        float alpha = 1f;
+        if (t > ABBOT_DEATH_HOLD) {
+            alpha = Math.max(0f, 1f - (t - ABBOT_DEATH_HOLD) / ABBOT_DEATH_FADE);
+        }
+        if (alpha <= 0f) {
+            abbotCorpseActive = false;
+            return;
+        }
+        TextureRegion frame = abbotFrame(am, "abbot_hurt", index);
+        float w = frame.getRegionWidth() * ABBOT_SCALE;
+        float h = frame.getRegionHeight() * ABBOT_SCALE;
+        float feetPad = ABBOT_FEET_PAD * ABBOT_SCALE;
+        float dir = abbotCorpseFacingRight ? 1f : -1f;
+        // Api padam: makin gelap & transparan saat memudar
+        float dim = 0.55f + 0.45f * alpha;
+        batch.setColor(dim, dim, dim, alpha);
+        batch.draw(frame, abbotCorpseCenterX - w / 2f, abbotCorpseY - feetPad, w / 2f, feetPad, w, h, dir, 1f, 0f);
+        batch.setColor(Color.WHITE);
+    }
+
+    private TextureRegion abbotFrame(AssetManager am, String key, int index) {
+        TextureRegion[] frames = am.getFrames(key);
+        return frames[Math.max(0, Math.min(frames.length - 1, index))];
+    }
+
+    /** Memilih frame sheet serangan Fallen Abbot sesuai fase serangan. */
+    private TextureRegion pickAbbotFrame(AssetManager am, String key, String state, EnemyActionStrategy action,
+                                         Hitbox.Phase phase, float t) {
+        switch (key) {
+            case "abbot_awaken":
+            case "abbot_phase":
+                return am.getAnimation(key).getKeyFrame(t, false);
+            case "abbot_walk":
+                return am.getAnimation(ABBOT_USE_WALK_SHEET ? "abbot_walk" : "abbot_idle").getKeyFrame(t, true);
+            case "abbot_idle":
+                return am.getAnimation(key).getKeyFrame(t, true);
+            case "abbot_stagger": {
+                // stagger 1.5 dtk: kena -> terpental -> berlutut -> menopang -> bangkit -> kuda-kuda
+                float[] until = {0.12f, 0.30f, 0.55f, 0.95f, 1.15f, 1.35f, 99f};
+                for (int i = 0; i < until.length; i++) {
+                    if (t < until[i]) return abbotFrame(am, "abbot_hurt", i);
+                }
+                return abbotFrame(am, "abbot_hurt", 6);
+            }
+            case "abbot_summon":
+                return abbotFrame(am, "abbot_awaken", t < 0.2f ? 2 : 3); // mengaum, kepalan mengepal
+            case "abbot_combo": {
+                // 1 tarik kepalan, 2 ayun kepalan berapi ke belakang, 3 pukulan lurus, 4 pukulan api + ledakan, 6 pulih.
+                // Frame ACTIVE selalu pose dengan kepalan di depan, sama dengan posisi hitbox.
+                int step = action instanceof ComboAction ? ((ComboAction) action).getStepIndex() : 0;
+                boolean startup = phase == null || phase == Hitbox.Phase.STARTUP;
+                if (step == 0) return abbotFrame(am, key, startup ? 1 : 3);
+                if (step == 1) return abbotFrame(am, key, startup ? 2 : 3);
+                if (startup) return abbotFrame(am, key, 2);
+                return abbotFrame(am, key, phase == Hitbox.Phase.ACTIVE ? 4 : 6);
+            }
+            case "abbot_palm": {
+                // 1 tarik, 2 dorong telapak, 6 telapak terbuka (api digambar terpisah & diputar), 4 pulih
+                if (action instanceof FlameBlastAction) {
+                    FlameBlastAction fb = (FlameBlastAction) action;
+                    if (fb.getPhase() == FlameBlastAction.Phase.WINDUP) return abbotFrame(am, key, t < 0.35f ? 1 : 2);
+                    if (fb.getPhase() == FlameBlastAction.Phase.ACTIVE) return abbotFrame(am, key, 6);
+                    return abbotFrame(am, key, fb.getPhaseTime() < 0.15f ? 6 : 4);
+                }
+                if (phase == null || phase == Hitbox.Phase.STARTUP) return abbotFrame(am, key, t < 0.35f ? 1 : 2);
+                return abbotFrame(am, key, phase == Hitbox.Phase.ACTIVE ? 3 : (t < 0.2f ? 3 : 4));
+            }
+            case "abbot_charge": {
+                // 0 ancang-ancang + debu, 1/2/4 menerjang (loop), 5 berhenti + ledakan
+                if (phase == null || phase == Hitbox.Phase.STARTUP) return abbotFrame(am, key, 0);
+                if (phase == Hitbox.Phase.ACTIVE) {
+                    int[] loop = {1, 2, 4};
+                    return abbotFrame(am, key, loop[(int) (t / 0.09f) % loop.length]);
+                }
+                return abbotFrame(am, key, 5);
+            }
+            case "abbot_pillar": {
+                if (action instanceof LeapSlamAction) {
+                    // Meteor Drop: jongkok -> melambung (uppercut) -> mendarat meninju tanah
+                    LeapSlamAction leap = (LeapSlamAction) action;
+                    if (leap.isWindingUp()) return abbotFrame(am, key, 1);
+                    if (leap.isAirborne()) return abbotFrame(am, key, 6);
+                    return abbotFrame(am, key, t < 0.15f ? 5 : 3);
+                }
+                // Fire Pillars: meninju tanah tiap pilar muncul (pilar setiap ~0.375 dtk di fase 2)
+                int[] seq = {1, 2, 3, 5, 3, 5, 6, 7};
+                float[] until = {0.10f, 0.25f, 0.38f, 0.58f, 0.75f, 0.95f, 1.15f, 99f};
+                for (int i = 0; i < seq.length; i++) {
+                    if (t < until[i]) return abbotFrame(am, key, seq[i]);
+                }
+                return abbotFrame(am, key, 7);
+            }
+            default:
+                return am.getAnimation("abbot_idle").getKeyFrame(t, true);
+        }
+    }
+
     /** Diving Harpy: pose miring saat menukik, kepak sayap selain itu. */
     private void drawHarpySprite(DivingHarpy harpy, float delta) {
         AssetManager am = AssetManager.getInstance();
@@ -1348,8 +1736,13 @@ public class GameScreen extends ScreenAdapter {
                 drawNinjaSprite((ShurikenNinja) enemy, delta);
             } else if (enemy instanceof DivingHarpy) {
                 drawHarpySprite((DivingHarpy) enemy, delta);
+            } else if (enemy instanceof FallenAbbotBoss) {
+                drawAbbotSprite((FallenAbbotBoss) enemy, delta);
             }
         }
+
+        drawAbbotCorpse(delta);
+        drawBossVfx(delta);
 
         // Sprite proyektil (shuriken)
         for (Projectile proj : activeWorldProjectiles) {
@@ -1431,10 +1824,11 @@ public class GameScreen extends ScreenAdapter {
                 xOffset = player.isFacingRight() ? 14f : -14f;
                 drawY = player.getY() - 36f;
             } else if (lookupKey.equals("Meong_Dash")) {
-                drawHeight = 205f;
-                drawWidth = drawHeight * frame.getRegionWidth() / frame.getRegionHeight();
-                xOffset = player.isFacingRight() ? 2f : -2f;
-                drawY = player.getY() - 78f;
+                // Sheet dash memakai sel yang sama dengan Run (339x306), jadi ukurannya disamakan
+                drawWidth = 140f;
+                drawHeight = 140f;
+                xOffset = player.isFacingRight() ? 14f : -14f;
+                drawY = player.getY() - 24f;
             } else {
                 drawWidth = 140f;
                 drawHeight = 140f;
@@ -1482,6 +1876,26 @@ public class GameScreen extends ScreenAdapter {
             }
         }
 
+        // Bar HP boss di bawah layar
+        boolean showBossBar = activeBoss != null && activeBoss.isAwake() && activeBoss.isAlive();
+        float bossBarW = 520f;
+        float bossBarX = (uiCamera.viewportWidth - bossBarW) / 2f;
+        float bossBarY = 48f;
+        if (showBossBar) {
+            shapeRenderer.setColor(Color.BLACK);
+            shapeRenderer.rect(bossBarX - 2, bossBarY - 2, bossBarW + 4, 18);
+            shapeRenderer.setColor(activeBoss.isInvulnerable() ? Color.GRAY : Color.FIREBRICK);
+            shapeRenderer.rect(bossBarX, bossBarY, bossBarW * ((float) activeBoss.getHp() / activeBoss.getMaxHp()), 14);
+            // Penanda ambang fase 2 (50%)
+            shapeRenderer.setColor(Color.WHITE);
+            shapeRenderer.rect(bossBarX + bossBarW * 0.5f - 1, bossBarY, 2, 14);
+            // Poise: kalau penuh, boss stagger
+            shapeRenderer.setColor(Color.BLACK);
+            shapeRenderer.rect(bossBarX - 2, bossBarY - 9, bossBarW + 4, 6);
+            shapeRenderer.setColor(Color.GOLD);
+            shapeRenderer.rect(bossBarX, bossBarY - 8, bossBarW * Math.min(1f, activeBoss.getPoiseRatio()), 4);
+        }
+
         if (upgradeStation != null && upgradeStation.isMenuOpen()) {
             float modalW = 460f;
             float modalH = 210f;
@@ -1523,6 +1937,21 @@ public class GameScreen extends ScreenAdapter {
         font.draw(batch, "Weapon: " + player.getAttackStrategy().getWeaponName(), barX, barY - 86);
         font.setColor(Color.CYAN);
         font.draw(batch, "Combo: [" + player.getComboManager().getSequenceString() + "]", barX, barY - 104);
+        if (player.isGodMode()) {
+            font.setColor(Color.GOLD);
+            font.draw(batch, "GOD MODE (F10)", barX, barY - 122);
+        }
+
+        if (showBossBar) {
+            font.setColor(Color.WHITE);
+            font.draw(batch, activeBoss.getName() + "  -  " + activeBoss.getPhaseName(), bossBarX, bossBarY + 32);
+        }
+        if (bossBannerTimer > 0f && bossBannerText != null) {
+            bossBannerTimer -= Gdx.graphics.getDeltaTime();
+            font.setColor(Color.GOLD);
+            font.draw(batch, bossBannerText, uiCamera.viewportWidth / 2f - bossBannerText.length() * 4f,
+                    uiCamera.viewportHeight / 2f + 120f);
+        }
 
         GameManager gm = GameManager.getInstance();
         float rightX = uiCamera.viewportWidth - 360f;
@@ -1589,6 +2018,48 @@ public class GameScreen extends ScreenAdapter {
         }
 
         batch.end();
+    }
+
+    private void showBossBanner(String text) {
+        bossBannerText = text;
+        bossBannerTimer = 2.5f;
+    }
+
+    /** Boss wilayah kalah: wilayah selesai dan upgrade wilayah itu terbuka (menggantikan jalan pintas F1-F3). */
+    private void onRegionBossDefeated(BossEnemy boss) {
+        if (boss instanceof FallenAbbotBoss) {
+            abbotCorpseActive = true;
+            abbotCorpseTime = 0f;
+            abbotCorpseCenterX = boss.getX() + boss.getWidth() / 2f;
+            abbotCorpseY = boss.getGroundY();
+            abbotCorpseFacingRight = boss.isFacingRight();
+        }
+        GameManager gm = GameManager.getInstance();
+        GameManager.Region region = gm.getCurrentRegion();
+        GameManager.Ability reward = null;
+        switch (region) {
+            case FORGOTTEN_TEMPLE:
+                reward = GameManager.Ability.MONK_DASH;
+                break;
+            case ASHEN_FOUNDRY:
+                reward = GameManager.Ability.SEISMIC_SLAM;
+                break;
+            case OVERGROWN_SPIRE:
+                reward = GameManager.Ability.GLACIAL_ORB;
+                break;
+            default:
+                break;
+        }
+        gm.completeRegion(region);
+        showBossBanner("REGION CLEARED");
+        if (reward != null && !gm.hasAbility(reward)) {
+            gm.unlockAbility(reward);
+            notificationPopup.showAbilityUnlocked(reward.getAbilityName());
+            player.getAttributes().notifyCombatLog("Defeated " + boss.getName() + "! Unlocked " + reward.getAbilityName() + ".");
+        } else {
+            player.getAttributes().notifyCombatLog("Defeated " + boss.getName() + "!");
+        }
+        SaveManager.getInstance().saveGame(player, null);
     }
 
     private void handlePlayerDeath() {
@@ -1706,6 +2177,10 @@ public class GameScreen extends ScreenAdapter {
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.F9)) {
             submitRunScore("Manual submit");
+        }
+        if (Gdx.input.isKeyJustPressed(Input.Keys.F10)) {
+            player.setGodMode(!player.isGodMode());
+            player.getAttributes().notifyCombatLog("God Mode: " + (player.isGodMode() ? "ON (no damage)" : "OFF"));
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.F12)) {
             debugRender = !debugRender;

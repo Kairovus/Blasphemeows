@@ -23,11 +23,32 @@ public final class ProjectileSprites {
 
     /** True jika proyektil ini digambar dengan sprite (GameScreen tidak perlu menggambar bentuk placeholder). */
     public static boolean hasSprite(Projectile p) {
+        if (p.getType() == Projectile.Type.SHOCKWAVE) {
+            return AssetManager.getInstance().getFrames("vfx_wave") != null;
+        }
         return regionFor(p) != null;
+    }
+
+    /** Gelombang api: 4 frame loop, digambar menempel tanah, dibalik saat bergerak ke kiri. */
+    private static void drawShockwave(SpriteBatch batch, Projectile p) {
+        TextureRegion[] frames = AssetManager.getInstance().getFrames("vfx_wave");
+        if (frames == null) return;
+        TextureRegion frame = frames[(int) (p.getAge() / 0.08f) % frames.length];
+        float w = frame.getRegionWidth() * 0.6f;
+        float h = frame.getRegionHeight() * 0.6f;
+        boolean right = p.getVelocityX() >= 0f;
+        // api condong ke belakang: geser sedikit ke belakang supaya ujung depan api = ujung depan hitbox
+        float cx = p.getX() + p.getWidth() / 2f + (right ? -8f : 8f);
+        float bottom = p.getY() - 2f;
+        batch.draw(frame, cx - w / 2f, bottom, w / 2f, 0f, w, h, right ? 1f : -1f, 1f, 0f);
     }
 
     /** Panggil di antara batch.begin() dan batch.end() dengan proyeksi kamera WORLD. */
     public static void draw(SpriteBatch batch, Projectile p) {
+        if (p.getType() == Projectile.Type.SHOCKWAVE) {
+            drawShockwave(batch, p);
+            return;
+        }
         TextureRegion region = regionFor(p);
         if (region == null) return;
 

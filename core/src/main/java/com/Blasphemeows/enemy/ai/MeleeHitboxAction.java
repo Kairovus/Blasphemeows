@@ -21,6 +21,7 @@ public class MeleeHitboxAction implements EnemyActionStrategy {
     private final float recovery;
     private final float cooldown;
     private final boolean opensVulnerabilityWindow;
+    private float lungeSpeed;
 
     public MeleeHitboxAction(float range, float verticalTolerance, float damage,
                              float hitboxWidth, float hitboxHeight, float hitboxOffsetY,
@@ -37,6 +38,12 @@ public class MeleeHitboxAction implements EnemyActionStrategy {
         this.recovery = recovery;
         this.cooldown = cooldown;
         this.opensVulnerabilityWindow = opensVulnerabilityWindow;
+    }
+
+    /** Musuh maju sedikit (px/detik) selama fase startup dan active, seperti melangkah saat memukul. */
+    public MeleeHitboxAction withLunge(float speed) {
+        this.lungeSpeed = speed;
+        return this;
     }
 
     @Override
@@ -63,6 +70,10 @@ public class MeleeHitboxAction implements EnemyActionStrategy {
 
     @Override
     public boolean update(Enemy self, Player target, float delta) {
+        Hitbox current = self.getCurrentAttackHitbox();
+        if (lungeSpeed > 0f && current != null && current.getCurrentPhase() != Hitbox.Phase.RECOVERY) {
+            self.moveX((self.isFacingRight() ? 1f : -1f) * lungeSpeed * delta);
+        }
         self.updateAttackHitbox(delta, target);
         Hitbox hb = self.getCurrentAttackHitbox();
         boolean inStartup = hb != null && !hb.isFinished() && hb.getCurrentPhase() == Hitbox.Phase.STARTUP;
