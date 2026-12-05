@@ -81,4 +81,9 @@ public class DivingHarpy extends Enemy {
                 break;
         }
     }
+
+    /** True saat Harpy sedang menukik (renderer pakai animasi harpy_dive). */
+    public boolean isDiving() {
+        return state == State.DIVE;
+    }
 }

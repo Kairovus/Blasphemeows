@@ -280,6 +280,19 @@ public class AssetManager {
         registerMultiRowAnimation("ninja_roll",   "Enemies/Ninja/BullNinja_Roll.png",   4, 4, 0, 3, 0.03f, Animation.PlayMode.NORMAL);   // 16 frame guling (4x4) = 0.48 detik
         registerMultiRowAnimation("ninja_walk",   "Enemies/Ninja/BullNinja_Run.png",    2, 4, 0, 1, 0.07f, Animation.PlayMode.LOOP);     // lari: 8 frame (2 baris x 4 kolom), dipakai saat ninja menjaga jarak
 
+        // ---- ENEMY: DivingHarpy ----
+        // Sheet 3x3 (8 frame, sel kanan-bawah kosong), SEL SERAGAM 210x173 px dan kepala selalu di titik
+        // yang sama di tiap sel, jadi pergantian frame nggak bikin sprite goyang / loncat.
+        //  baris 0: sayap terangkat | baris 1: sayap ke tengah / melengkung turun | baris 2: miring (meluncur)
+        // harpy_fly  : siklus kepak (sayap naik -> turun -> naik), dipakai saat HOVER & RECOVER
+        registerCoordAnimation("harpy_fly", "Enemies/Harpy/DivingHarpy_Fly.png", 3, 3,
+            new int[][] { {0,1}, {0,2}, {1,0}, {1,1}, {1,2}, {1,1}, {1,0}, {0,2} },
+            0.09f, Animation.PlayMode.LOOP);
+        // harpy_dive : pose miring meluncur, dipakai saat menukik ke player
+        registerCoordAnimation("harpy_dive", "Enemies/Harpy/DivingHarpy_Fly.png", 3, 3,
+            new int[][] { {2,0}, {2,1} },
+            0.07f, Animation.PlayMode.LOOP);
+
         // ---- ENEMY: ForgeBrute ----
         registerAnimationFromSheet("brute_idle",   "sprites/forge_brute.png", 48, 60, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);
         registerAnimationFromSheet("brute_walk",   "sprites/forge_brute.png", 48, 60, 1, 0, 6, 0.12f, Animation.PlayMode.LOOP);

@@ -22,6 +22,7 @@ import com.Blasphemeows.core.Checkpoint;
 import com.Blasphemeows.core.GameManager;
 import com.Blasphemeows.core.SaveData;
 import com.Blasphemeows.core.SaveManager;
+import com.Blasphemeows.enemy.DivingHarpy;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.enemy.ShieldBulwark;
 import com.Blasphemeows.enemy.ShurikenNinja;
@@ -107,6 +108,14 @@ public class Main extends ApplicationAdapter {
     private static final float NINJA_SCALE = 1.1f; // disamakan proporsi kepalanya dengan Corrupted Monk
     // Jarak (px sprite asli) dari garis kaki ke tepi bawah sel sprite.
     private static final float NINJA_FEET_PAD = 4f;
+
+    // Skala sprite Diving Harpy. Semua frame memakai sel yang sama (210x173), jadi cukup ubah angka ini
+    // kalau mau harpy lebih besar / kecil.
+    private static final float HARPY_SCALE = 0.42f;
+    // Titik pusat badan harpy di dalam sel (px sprite asli, dari kiri-atas sel). Titik ini ditempel ke
+    // tengah hitbox musuh, jadi hitbox 36x36 selalu pas di badan harpy.
+    private static final float HARPY_BODY_CX = 135f;
+    private static final float HARPY_BODY_CY = 94f;
 
     @Override
     public void create() {
@@ -538,7 +547,10 @@ public class Main extends ApplicationAdapter {
             boolean hasNinjaSprite = enemy instanceof ShurikenNinja
                 && AssetManager.getInstance().getAnimation("ninja_idle") != null;
 
-            if (!hasMonkSprite && !hasNinjaSprite) {
+            boolean hasHarpySprite = enemy instanceof DivingHarpy
+                && AssetManager.getInstance().getAnimation("harpy_fly") != null;
+
+            if (!hasMonkSprite && !hasNinjaSprite && !hasHarpySprite) {
                 if (enemy.isFrozen()) {
                     shapeRenderer.setColor(Color.SKY);
                 } else if (enemy.isStunnedOrFrozen()) {
@@ -719,6 +731,54 @@ public class Main extends ApplicationAdapter {
             float nOriginY = NINJA_FEET_PAD * NINJA_SCALE;
             batch.draw(nFrame, nDrawX, nDrawY, nOriginX, nOriginY, nDrawW, nDrawH,
                 nFacingRight ? 1f : -1f, 1f, 0f);
+            batch.setColor(Color.WHITE);
+        }
+
+        // --- 2A-3. RENDER ENEMY SPRITES (Diving Harpy) ---
+        for (Enemy enemy : activeEnemies) {
+            if (!enemy.isAlive() || !(enemy instanceof DivingHarpy)) continue;
+            if (AssetManager.getInstance().getAnimation("harpy_fly") == null) continue;
+
+            DivingHarpy harpy = (DivingHarpy) enemy;
+
+            // Menukik pakai pose miring, selain itu kepak sayap biasa
+            String hKey = "harpy_fly";
+            if (harpy.isDiving() && AssetManager.getInstance().getAnimation("harpy_dive") != null) {
+                hKey = "harpy_dive";
+            }
+
+            String hPrevKey = enemyLastAnimMap.getOrDefault(enemy, "");
+            float hAnimTime = enemyAnimTimeMap.getOrDefault(enemy, 0f);
+            if (!hKey.equals(hPrevKey)) {
+                hAnimTime = 0f;
+                enemyLastAnimMap.put(enemy, hKey);
+            } else {
+                hAnimTime += delta;
+            }
+            enemyAnimTimeMap.put(enemy, hAnimTime);
+
+            TextureRegion hFrame = AssetManager.getInstance().getAnimation(hKey).getKeyFrame(hAnimTime, true);
+
+            if (enemy.isFrozen()) {
+                batch.setColor(Color.SKY);
+            } else if (enemy.isStunnedOrFrozen()) {
+                batch.setColor(Color.YELLOW);
+            } else {
+                batch.setColor(Color.WHITE);
+            }
+
+            // Sprite asli menghadap kanan -> flip kalau player ada di kiri harpy
+            boolean hFacingRight = player.getX() >= enemy.getX();
+
+            float hDrawW = hFrame.getRegionWidth() * HARPY_SCALE;
+            float hDrawH = hFrame.getRegionHeight() * HARPY_SCALE;
+            // Titik pusat badan di sel -> ditempel ke tengah hitbox
+            float hOriginX = HARPY_BODY_CX * HARPY_SCALE;
+            float hOriginY = hDrawH - (HARPY_BODY_CY * HARPY_SCALE); // y libGDX naik ke atas
+            float hCenterX = enemy.getX() + enemy.getWidth() / 2f;
+            float hCenterY = enemy.getY() + enemy.getHeight() / 2f;
+            batch.draw(hFrame, hCenterX - hOriginX, hCenterY - hOriginY, hOriginX, hOriginY, hDrawW, hDrawH,
+                hFacingRight ? 1f : -1f, 1f, 0f);
             batch.setColor(Color.WHITE);
         }
 
