@@ -11,6 +11,8 @@ import com.Blasphemeows.core.SaveData;
 import com.Blasphemeows.core.SaveManager;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.enemy.ShieldBulwark;
+import com.Blasphemeows.enemy.ShurikenNinja;
+import com.Blasphemeows.enemy.TempleMonk;
 import com.Blasphemeows.enemy.TrainingDummy;
 import com.Blasphemeows.enemy.factory.AshenFoundryEnemyFactory;
 import com.Blasphemeows.enemy.factory.EnemyFactory;
@@ -34,6 +36,7 @@ import com.Blasphemeows.state.PlayerState;
 import com.Blasphemeows.state.RootedState;
 import com.Blasphemeows.state.SeismicSlamState;
 import com.Blasphemeows.systems.AssetManager;
+import com.Blasphemeows.systems.ProjectileSprites;
 import com.Blasphemeows.ui.NotificationPopup;
 import com.Blasphemeows.world.ArenaMapManager;
 import com.Blasphemeows.world.HubMapManager;
@@ -68,6 +71,7 @@ import com.badlogic.gdx.utils.viewport.ScreenViewport;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -103,11 +107,29 @@ public class GameScreen extends ScreenAdapter {
     private boolean debugRender = false;
     private boolean paused = false;
     private float playerAnimTime;
-    private float enemyAnimTime;
+    // Waktu & kunci animasi per musuh, supaya animasi non-loop (serang/dash/guling) mulai dari frame 0
+    private final Map<Enemy, String> enemyLastAnimMap = new HashMap<Enemy, String>();
+    private final Map<Enemy, Float> enemyAnimTimeMap = new HashMap<Enemy, Float>();
+    private final Map<Enemy, Float> enemyPrevXMap = new HashMap<Enemy, Float>();
+
+    // Skala sprite Corrupted Monk. Semua animasi (idle/walk/attack/dash) memakai sel yang sama (276x208).
+    private static final float MONK_SCALE = 0.66f;
+    // Jarak (px sprite asli) dari garis kaki ke tepi bawah sel sprite.
+    private static final float MONK_FEET_PAD = 12f;
+    // Sprite idle monk di sheet-nya sedikit lebih kecil dari sheet walk, jadi di-zoom supaya kepalanya
+    // sama besar dengan saat jalan (acuan = walk). Kalau masih beda, ubah angka ini (1.1 = +10%).
+    private static final float MONK_IDLE_SCALE_MULT = 1.1f;
+    // Posisi tengah badan (px sel asli, sprite menghadap kanan) untuk menyamakan posisi horizontal idle vs walk.
+    private static final float MONK_WALK_BODY_CX = 146f;
+    private static final float MONK_IDLE_BODY_CX = 150f;
+    // Skala sprite Bull Ninja (Shadow Ninja). Idle/attack/roll/run memakai sel yang sama (92x76).
+    private static final float NINJA_SCALE = 1.1f;
+    private static final float NINJA_FEET_PAD = 4f;
     private String lastAnimKey = "";
 
     // World entities
     private final List<Enemy> activeEnemies = new ArrayList<Enemy>();
+    private final List<Enemy> spawnedEnemyBuffer = new ArrayList<Enemy>();
     private final List<Projectile> activeWorldProjectiles = new ArrayList<Projectile>();
     private final List<RegionPortal> activePortals = new ArrayList<RegionPortal>();
     private final List<Platform> activePlatforms = new ArrayList<Platform>();
@@ -374,6 +396,7 @@ public class GameScreen extends ScreenAdapter {
         GameManager.getInstance().setCurrentRegion(region);
         activePortals.clear();
         activeEnemies.clear();
+        spawnedEnemyBuffer.clear();
         activeWorldProjectiles.clear();
         activePlatforms.clear();
         activeTerrains.clear();
@@ -814,6 +837,7 @@ public class GameScreen extends ScreenAdapter {
                 }
             }
             enemy.drainPendingProjectiles(activeWorldProjectiles);
+            enemy.drainPendingSpawns(spawnedEnemyBuffer);
 
             for (Hitbox hitbox : player.getActiveHitboxes()) {
                 if (hitbox.canHitEnemy(enemy)
@@ -826,14 +850,22 @@ public class GameScreen extends ScreenAdapter {
             }
 
             if (!enemy.isAlive()) {
-                int xpEarned = enemy.getXpReward();
-                player.getAttributes().addXP(xpEarned);
-                ScoreTracker.getInstance().addKill(enemy);
-                SaveManager.getInstance().saveGame(player, null);
-                player.getAttributes().notifyCombatLog("Defeated " + enemy.getName() + "! (+" + xpEarned + " XP, +"
-                        + enemy.getScoreType().getPoints() + " score)");
+                if (enemy.awardsReward()) {
+                    int xpEarned = enemy.getXpReward();
+                    player.getAttributes().addXP(xpEarned);
+                    ScoreTracker.getInstance().addKill(enemy);
+                    SaveManager.getInstance().saveGame(player, null);
+                    player.getAttributes().notifyCombatLog("Defeated " + enemy.getName() + "! (+" + xpEarned
+                            + " XP, +" + enemy.getScoreType().getPoints() + " score)");
+                }
                 activeEnemies.remove(i);
             }
+        }
+
+        // Musuh yang dipanggil musuh lain (mis. Spore Minion) bergabung ke daftar musuh aktif
+        if (!spawnedEnemyBuffer.isEmpty()) {
+            activeEnemies.addAll(spawnedEnemyBuffer);
+            spawnedEnemyBuffer.clear();
         }
 
         for (int i = activeWorldProjectiles.size() - 1; i >= 0; i--) {
@@ -984,6 +1016,7 @@ public class GameScreen extends ScreenAdapter {
 
         // Projectiles
         for (Projectile proj : activeWorldProjectiles) {
+            if (ProjectileSprites.hasSprite(proj)) continue; // digambar sebagai sprite di renderCharacterSprites
             shapeRenderer.setColor(proj.getType().getColor());
             if (proj.getType() == Projectile.Type.GLACIAL_ORB || proj.getType() == Projectile.Type.FIREBALL) {
                 shapeRenderer.circle(proj.getX() + proj.getWidth() / 2f, proj.getY() + proj.getHeight() / 2f,
@@ -997,8 +1030,10 @@ public class GameScreen extends ScreenAdapter {
         for (Enemy enemy : activeEnemies) {
             boolean isMonk = enemy.getName().toLowerCase().contains("monk");
             boolean hasMonkSprite = isMonk && AssetManager.getInstance().getAnimation("monk_idle") != null;
+            boolean hasNinjaSprite = enemy instanceof ShurikenNinja
+                    && AssetManager.getInstance().getAnimation("ninja_idle") != null;
 
-            if (!hasMonkSprite) {
+            if (!hasMonkSprite && !hasNinjaSprite) {
                 if (enemy.isFrozen()) {
                     shapeRenderer.setColor(Color.SKY);
                 } else if (enemy.isStunnedOrFrozen()) {
@@ -1149,48 +1184,140 @@ public class GameScreen extends ScreenAdapter {
         batch.end();
     }
 
+    /** Menghitung waktu animasi per musuh; direset ke 0 setiap kali kunci animasinya berganti. */
+    private float advanceEnemyAnim(Enemy enemy, String key, float delta) {
+        String prevKey = enemyLastAnimMap.get(enemy);
+        Float stored = enemyAnimTimeMap.get(enemy);
+        float t = stored != null ? stored : 0f;
+        if (!key.equals(prevKey)) {
+            t = 0f;
+            enemyLastAnimMap.put(enemy, key);
+        } else {
+            t += delta;
+        }
+        enemyAnimTimeMap.put(enemy, t);
+        return t;
+    }
+
+    private void tintForStatus(Enemy enemy) {
+        if (enemy.isFrozen()) {
+            batch.setColor(Color.SKY);
+        } else if (enemy.isStunnedOrFrozen()) {
+            batch.setColor(Color.YELLOW);
+        } else {
+            batch.setColor(Color.WHITE);
+        }
+    }
+
+    /** Corrupted Monk: dash > serang > jalan > idle. */
+    private void drawMonkSprite(TempleMonk monk, float delta) {
+        AssetManager am = AssetManager.getInstance();
+        if (am.getAnimation("monk_idle") == null) return;
+
+        Float prev = enemyPrevXMap.get(monk);
+        float prevX = prev != null ? prev : monk.getX();
+        boolean walking = Math.abs(monk.getX() - prevX) > 1.0f; // geser tipis (didorong) tetap idle
+        enemyPrevXMap.put(monk, monk.getX());
+
+        String key = "monk_idle";
+        if (monk.isDashing() && am.getAnimation("monk_dash") != null) {
+            key = "monk_dash";
+        } else if (monk.isPunching() && am.getAnimation("monk_attack") != null) {
+            key = "monk_attack";
+        } else if (walking && am.getAnimation("monk_walk") != null) {
+            key = "monk_walk";
+        }
+
+        float t = advanceEnemyAnim(monk, key, delta);
+        Animation<TextureRegion> anim = am.getAnimation(key);
+        boolean loop = key.equals("monk_idle") || key.equals("monk_walk");
+        TextureRegion frame = anim.getKeyFrame(t, loop);
+
+        tintForStatus(monk);
+        // Semua sheet monk berukuran sel sama dan badannya di tengah sel,
+        // jadi ukuran + posisi kaki konsisten di idle / walk / attack / dash.
+        // Idle di-zoom (MONK_IDLE_SCALE_MULT) dari titik kaki + tengah badan, jadi kaki tetap menapak dan tidak geser.
+        boolean idleAnim = key.equals("monk_idle");
+        float drawScale = MONK_SCALE * (idleAnim ? MONK_IDLE_SCALE_MULT : 1f);
+        float srcBodyCx = idleAnim ? MONK_IDLE_BODY_CX : MONK_WALK_BODY_CX;
+        float cellHalf = frame.getRegionWidth() / 2f;
+        float w = frame.getRegionWidth() * drawScale;
+        float h = frame.getRegionHeight() * drawScale;
+        float anchorX = monk.getX() + monk.getWidth() / 2f;
+        float walkOffset = (MONK_WALK_BODY_CX - cellHalf) * MONK_SCALE;
+        float drawX = monk.isFacingRight()
+                ? (anchorX + walkOffset) - srcBodyCx * drawScale
+                : (anchorX - walkOffset) + srcBodyCx * drawScale - w;
+        float drawY = monk.getY() - MONK_FEET_PAD * drawScale;
+        // Sprite asli menghadap kanan -> flip kalau menghadap kiri
+        if (monk.isFacingRight()) {
+            batch.draw(frame, drawX, drawY, w, h);
+        } else {
+            batch.draw(frame, drawX + w, drawY, -w, h);
+        }
+        batch.setColor(Color.WHITE);
+    }
+
+    /** Shadow Ninja: guling hindar > lempar > lari > idle. */
+    private void drawNinjaSprite(ShurikenNinja ninja, float delta) {
+        AssetManager am = AssetManager.getInstance();
+        if (am.getAnimation("ninja_idle") == null) return;
+
+        String key = "ninja_idle";
+        if (ninja.isRolling() && am.getAnimation("ninja_roll") != null) {
+            key = "ninja_roll";
+        } else if (ninja.isThrowing() && am.getAnimation("ninja_attack") != null) {
+            key = "ninja_attack";
+        } else if (ninja.isMoving() && am.getAnimation("ninja_walk") != null) {
+            key = "ninja_walk";
+        }
+
+        float t = advanceEnemyAnim(ninja, key, delta);
+        Animation<TextureRegion> anim = am.getAnimation(key);
+        TextureRegion frame = anim.getKeyFrame(t, key.equals("ninja_idle") || key.equals("ninja_walk"));
+
+        tintForStatus(ninja);
+        // Saat guling/lari, sprite menghadap arah gerak; selain itu menghadap pemain
+        boolean faceRight;
+        if (ninja.isRolling()) {
+            faceRight = ninja.getRollDir() > 0f;
+        } else if (ninja.isMoving()) {
+            faceRight = ninja.getMoveDir() > 0f;
+        } else {
+            faceRight = ninja.isFacingRight();
+        }
+
+        float w = frame.getRegionWidth() * NINJA_SCALE;
+        float h = frame.getRegionHeight() * NINJA_SCALE;
+        float drawX = ninja.getX() + ninja.getWidth() / 2f - w / 2f;
+        float drawY = ninja.getY() - NINJA_FEET_PAD * NINJA_SCALE;
+        // Flip bertumpu di kaki (origin tengah-bawah)
+        batch.draw(frame, drawX, drawY, w / 2f, NINJA_FEET_PAD * NINJA_SCALE, w, h,
+                faceRight ? 1f : -1f, 1f, 0f);
+        batch.setColor(Color.WHITE);
+    }
+
     private void renderCharacterSprites(float delta) {
-        enemyAnimTime += delta;
         batch.setProjectionMatrix(worldCamera.combined);
         batch.begin();
 
+        // Kosongkan data animasi milik musuh yang sudah tidak aktif
+        enemyLastAnimMap.keySet().retainAll(activeEnemies);
+        enemyAnimTimeMap.keySet().retainAll(activeEnemies);
+        enemyPrevXMap.keySet().retainAll(activeEnemies);
+
         for (Enemy enemy : activeEnemies) {
-            if (!enemy.isAlive() || !enemy.getName().toLowerCase().contains("monk")) {
-                continue;
+            if (!enemy.isAlive()) continue;
+            if (enemy instanceof TempleMonk) {
+                drawMonkSprite((TempleMonk) enemy, delta);
+            } else if (enemy instanceof ShurikenNinja) {
+                drawNinjaSprite((ShurikenNinja) enemy, delta);
             }
+        }
 
-            String enemyAnimKey = "monk_idle";
-            Hitbox hitbox = enemy.getCurrentAttackHitbox();
-            if (hitbox != null && !hitbox.isFinished()) {
-                enemyAnimKey = "monk_attack";
-            } else if (Math.abs(enemy.getX() - player.getX()) > 70f) {
-                enemyAnimKey = "monk_walk";
-            }
-
-            Animation<TextureRegion> animation = AssetManager.getInstance().getAnimation(enemyAnimKey);
-            if (animation == null) {
-                continue;
-            }
-
-            TextureRegion frame = animation.getKeyFrame(enemyAnimTime, true);
-            if (enemy.isFrozen()) {
-                batch.setColor(Color.SKY);
-            } else if (enemy.isStunnedOrFrozen()) {
-                batch.setColor(Color.YELLOW);
-            } else {
-                batch.setColor(Color.WHITE);
-            }
-
-            float drawHeight = 120f;
-            float drawWidth = drawHeight * frame.getRegionWidth() / frame.getRegionHeight();
-            float drawX = enemy.getX() + (enemy.getWidth() - drawWidth) / 2f;
-            boolean facingRight = player.getX() >= enemy.getX();
-            if (facingRight) {
-                batch.draw(frame, drawX, enemy.getY(), drawWidth, drawHeight);
-            } else {
-                batch.draw(frame, drawX + drawWidth, enemy.getY(), -drawWidth, drawHeight);
-            }
-            batch.setColor(Color.WHITE);
+        // Sprite proyektil (shuriken)
+        for (Projectile proj : activeWorldProjectiles) {
+            ProjectileSprites.draw(batch, proj);
         }
 
         String animKey = "Meong_Idle";

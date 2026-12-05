@@ -243,6 +243,28 @@ public class AssetManager {
 
     // ---------- Init semua aset ----------
 
+    /** Memuat texture apa adanya (tanpa menghapus background) untuk sheet yang sudah transparan. */
+    public Texture loadRawTexture(String filename) {
+        if (textureMap.containsKey(filename)) return textureMap.get(filename);
+        if (Gdx.files != null && Gdx.files.internal(filename).exists()) {
+            Texture texture = new Texture(Gdx.files.internal(filename));
+            textureMap.put(filename, texture);
+            return texture;
+        }
+        return null;
+    }
+
+    /** Sprite proyektil. Shuriken diambil dari sheet 64x64 (desain 4 bilah melengkung di kiri atas). */
+    public void registerProjectileSprites() {
+        Texture sheet = loadRawTexture("projectiles/shuriken_sheet.png");
+        if (sheet != null) {
+            // Potongan (x, y, w, h). Untuk mencoba desain lain di sheet, cukup ubah empat angka ini.
+            textureRegionMap.put("Shuriken", new TextureRegion(sheet, 2, 2, 17, 17));
+        } else if (Gdx.app != null) {
+            Gdx.app.error("AssetManager", "File projectiles/shuriken_sheet.png tidak ditemukan di folder assets/!");
+        }
+    }
+
     public void init() {
         // ---- PLAYER (Si Meong Custom Sheets) ----
         registerMultiRowAnimation("Meong_Idle",  "Si Meong/Meong_Idle.png",   2, 6, 0, 0, 0.12f, Animation.PlayMode.LOOP);
@@ -267,10 +289,21 @@ public class AssetManager {
         // ---- ENEMY: TempleMonk / Corrupted Monk (Dog Skull High-Res) ----
         // Semua sheet monk memakai SEL SERAGAM 276x208 px (badan di tengah sel, kaki di baris ke-196),
         // jadi idle / walk / attack / dash otomatis berukuran sama saat digambar.
-        registerGridRowAnimation("monk_idle",   "Monk/CorruptedMonk_Idle.png",   1, 7, 0, 7, 0.13f, Animation.PlayMode.LOOP);      // 7 frame (1x7)
-        registerMultiRowAnimation("monk_walk",  "Monk/CorruptedMonk_Walk.png",   3, 5, 0, 2, 0.07f, Animation.PlayMode.LOOP);      // 15 frame (3 baris x 5 kolom)
-        registerGridRowAnimation("monk_attack", "Monk/CorruptedMonk_Attack.png", 2, 4, 0, 4, 0.09f, Animation.PlayMode.NORMAL);    // 4 frame tusukan (baris 1)
-        registerGridRowAnimation("monk_dash",   "Monk/CorruptedMonk_Attack.png", 2, 4, 1, 3, 0.08f, Animation.PlayMode.NORMAL);    // 3 frame lunge/dash (baris 2)
+        registerGridRowAnimation("monk_idle",   "Enemies/Monk/CorruptedMonk_Idle.png",   1, 7, 0, 7, 0.13f, Animation.PlayMode.LOOP);      // 7 frame (1x7)
+        registerMultiRowAnimation("monk_walk",  "Enemies/Monk/CorruptedMonk_Walk.png",   3, 5, 0, 2, 0.07f, Animation.PlayMode.LOOP);      // 15 frame (3 baris x 5 kolom)
+        registerGridRowAnimation("monk_attack", "Enemies/Monk/CorruptedMonk_Attack.png", 2, 4, 0, 4, 0.09f, Animation.PlayMode.NORMAL);    // 4 frame tusukan (baris 1)
+        registerGridRowAnimation("monk_dash",   "Enemies/Monk/CorruptedMonk_Attack.png", 2, 4, 1, 3, 0.08f, Animation.PlayMode.NORMAL);    // 3 frame lunge/dash (baris 2)
+
+        // ---- ENEMY: Shadow Ninja / Bull Ninja ----
+        // Semua sheet ninja memakai SEL SERAGAM 92x76 px (badan di tengah sel, kaki di baris ke-72),
+        // jadi idle / attack / roll / run otomatis berukuran sama saat digambar.
+        registerMultiRowAnimation("ninja_idle",   "Enemies/Ninja/BullNinja_Idle.png",   3, 4, 0, 2, 0.10f, Animation.PlayMode.LOOP);     // 12 frame (3 baris x 4 kolom)
+        registerGridRowAnimation("ninja_attack",  "Enemies/Ninja/BullNinja_Attack.png", 1, 10, 0, 10, 0.06f, Animation.PlayMode.NORMAL); // 10 frame lempar shuriken (1x10)
+        registerMultiRowAnimation("ninja_roll",   "Enemies/Ninja/BullNinja_Roll.png",   4, 4, 0, 3, 0.03f, Animation.PlayMode.NORMAL);   // 16 frame guling (4x4) = 0.48 detik
+        registerMultiRowAnimation("ninja_walk",   "Enemies/Ninja/BullNinja_Run.png",    2, 4, 0, 1, 0.07f, Animation.PlayMode.LOOP);     // lari: 8 frame (2 baris x 4 kolom)
+
+        // ---- PROJECTILE: Shuriken (sheet sudah transparan, jadi dimuat tanpa penghapusan background) ----
+        registerProjectileSprites();
 
         // ---- ENEMY: ForgeBrute ----
         registerAnimationFromSheet("brute_idle",   "sprites/forge_brute.png", 48, 60, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);

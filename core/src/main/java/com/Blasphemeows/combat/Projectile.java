@@ -48,8 +48,9 @@ public class Projectile {
     private final Type type;
     private float lifetime;
     private boolean active = true;
+    private float age = 0f;   // detik sejak dilempar (untuk animasi putaran shuriken)
 
-    private static final float GRAVITY = -650f;
+    public static final float GRAVITY = -650f;
 
     public Projectile(float x, float y, float vx, float vy, float damage, float lifetime, boolean isHostile, Type type) {
         this.x = x;
@@ -66,6 +67,7 @@ public class Projectile {
 
     public void update(float delta, float groundY) {
         if (!active) return;
+        age += delta;
 
         if (type.isAffectedByGravity()) {
             velocityY += GRAVITY * delta;
@@ -134,5 +136,7 @@ public class Projectile {
     public boolean isHostile() { return isHostile; }
     public Type getType() { return type; }
     public boolean isActive() { return active; }
+    public float getVelocityX() { return velocityX; }
+    public float getAge() { return age; }
     public void deactivate() { this.active = false; }
 }

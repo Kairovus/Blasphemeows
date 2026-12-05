@@ -1,99 +1,130 @@
 package com.Blasphemeows.enemy;
 
+import com.Blasphemeows.combat.Hitbox;
+import com.Blasphemeows.enemy.ai.ApproachState;
+import com.Blasphemeows.enemy.ai.EnemyActionStrategy;
+import com.Blasphemeows.enemy.ai.HoverTrackMovement;
 import com.Blasphemeows.player.Player;
 
 /**
- * Branch 1: The Forgotten Temple - Special / Air Enemy
- * DivingHarpy: Hovers in the sky, tracks player, and dashes directly downward at high speed.
+ * The Forgotten Temple - Special / Air Enemy.
+ * Melayang di atas tanah mengikuti pemain, mengunci posisi pemain, lalu menukik dengan dash cepat.
+ * Ketinggian dihitung relatif terhadap tanah tempat spawn, bukan nilai absolut.
+ *
+ * State : Hover -> Dive (Lock-on -> Plunge -> Climb) -> Hover
+ * Strategy: HoverTrackMovement + DiveAction
  */
 public class DivingHarpy extends Enemy {
-    private enum State { HOVER, WINDUP, DIVE, RECOVER }
-    private State state = State.HOVER;
-    private float stateTimer = 0f;
-    private float targetX;
-    private float targetY;
-    private boolean hasHitPlayer;
-    private final float hoverAltitude = 120f;
+    private static final float HOVER_ALTITUDE = 120f;
 
     public DivingHarpy(float x, float y) {
-        super("Diving Harpy", x, y + 120f, 36f, 36f, 65, 85f);
-        this.y = y + hoverAltitude;
-        this.xpReward = 5; // Special enemy reward
+        super("Diving Harpy", x, y, 36f, 36f, 65, 85f);
+        this.y = groundY + HOVER_ALTITUDE;
+        this.xpReward = 5;
         this.scoreType = com.Blasphemeows.score.EnemyScoreType.SPECIAL_REGIONAL;
+
+        ApproachState hover = new ApproachState("Harpy Hover",
+                new HoverTrackMovement(HOVER_ALTITUDE, 40f, 15f, 160f));
+        hover.addOption(new DiveAction(), "Harpy Dive");
+        stateMachine.start(this, hover);
     }
 
+    /** Saat di-stun/freeze, harpy jatuh ke tanah. */
     @Override
-    public void update(float delta, Player player) {
-        updateStatusEffects(delta);
-        if (isStunnedOrFrozen() || !isAlive() || player == null) {
-            telegraphingAttack = false;
-            // If stunned or frozen, fall to ground
-            if (isStunnedOrFrozen() && y > 0) {
-                y = Math.max(0, y - 200f * delta);
-            }
-            return;
+    protected void onInterrupted(float delta) {
+        super.onInterrupted(delta);
+        if (y > groundY) {
+            y = Math.max(groundY, y - 200f * delta);
+        }
+    }
+
+    public boolean isDiving() {
+        return "Harpy Dive".equals(getStateName());
+    }
+
+    private static class DiveAction implements EnemyActionStrategy {
+        private enum Phase { LOCK_ON, PLUNGE, CLIMB }
+
+        private static final float LOCK_TIME = 0.55f;
+        private static final float PLUNGE_MAX = 0.6f;
+        private static final float PLUNGE_SPEED = 360f;
+        private static final float CLIMB_SPEED = 140f;
+        private static final float CLIMB_MAX = 1.2f;
+
+        private Phase phase;
+        private float timer;
+        private float targetX;
+        private float targetY;
+
+        @Override
+        public boolean isInRange(Enemy self, Player target) {
+            return Math.abs(target.getX() - self.getX()) < 700f;
         }
 
-        facingRight = player.getX() > x;
-        stateTimer += delta;
+        @Override
+        public float getCooldown() {
+            return 2.5f;
+        }
 
-        switch (state) {
-            case HOVER:
-                // Move towards player horizontally above their head
-                float targetHoverX = player.getX() + (facingRight ? -40f : 40f);
-                x += (targetHoverX > x ? 1f : -1f) * moveSpeed * delta;
-                y = hoverAltitude + (float) Math.sin(stateTimer * 4f) * 15f;
+        @Override
+        public void begin(Enemy self, Player target) {
+            phase = Phase.LOCK_ON;
+            timer = 0f;
+            targetX = target.getX();
+            targetY = target.getY();
+            self.lockFacing(true);
+            self.setTelegraphing(true);
+        }
 
-                if (stateTimer >= 2.5f) {
-                    state = State.WINDUP;
-                    stateTimer = 0f;
-                    targetX = player.getX();
-                    targetY = player.getY();
-                    hasHitPlayer = false;
-                    telegraphingAttack = true;
-                    System.out.println("🦅 [Diving Harpy] Locks onto the player before diving!");
-                }
-                break;
-
-            case WINDUP:
-                if (stateTimer >= 0.55f) {
-                    state = State.DIVE;
-                    stateTimer = 0f;
-                    telegraphingAttack = false;
-                }
-                break;
-
-            case DIVE:
-                // High-speed dive dash towards targeted player position
-                float dx = targetX - x;
-                float dy = targetY - y;
-                float dist = (float) Math.sqrt(dx * dx + dy * dy);
-
-                if (dist > 10f && stateTimer < 0.6f) {
-                    x += (dx / dist) * 360f * delta;
-                    y += (dy / dist) * 360f * delta;
-
-                    // Contact damage during dive
-                    if (!hasHitPlayer && Math.abs(player.getX() - x) < 32f && Math.abs(player.getY() - y) < 32f) {
-                        player.takeDamage(18);
-                        hasHitPlayer = true;
+        @Override
+        public boolean update(Enemy self, Player target, float delta) {
+            timer += delta;
+            switch (phase) {
+                case LOCK_ON:
+                    if (timer >= LOCK_TIME) {
+                        phase = Phase.PLUNGE;
+                        timer = 0f;
+                        self.setTelegraphing(false);
+                        self.startAttackHitbox(new Hitbox(self.getX(), self.getY(), self.getWidth(), self.getHeight(),
+                                18f, 0.01f, 2f, 0.01f, false), 0f);
                     }
-                } else {
-                    state = State.RECOVER;
-                    stateTimer = 0f;
-                    telegraphingAttack = false;
-                }
-                break;
+                    return false;
 
-            case RECOVER:
-                // Ascent back into the sky
-                y += 140f * delta;
-                if (y >= hoverAltitude || stateTimer >= 1.2f) {
-                    y = hoverAltitude;
-                    state = State.HOVER;
-                    stateTimer = 0f;
+                case PLUNGE: {
+                    float dx = targetX - self.getX();
+                    float dy = targetY - self.getY();
+                    float dist = (float) Math.sqrt(dx * dx + dy * dy);
+                    if (dist > 10f && timer < PLUNGE_MAX) {
+                        self.moveX(dx / dist * PLUNGE_SPEED * delta);
+                        self.setY(self.getY() + dy / dist * PLUNGE_SPEED * delta);
+                        Hitbox hb = self.getCurrentAttackHitbox();
+                        if (hb != null) {
+                            hb.setPosition(self.getX(), self.getY());
+                            hb.update(delta);
+                            self.resolveAttackHit(target);
+                        }
+                    } else {
+                        phase = Phase.CLIMB;
+                        timer = 0f;
+                        self.clearAttackHitbox();
+                    }
+                    return false;
                 }
-                break;
+
+                case CLIMB:
+                default: {
+                    float hoverY = self.getGroundY() + HOVER_ALTITUDE;
+                    self.setY(Math.min(hoverY, self.getY() + CLIMB_SPEED * delta));
+                    return self.getY() >= hoverY || timer >= CLIMB_MAX;
+                }
+            }
+        }
+
+        @Override
+        public void end(Enemy self) {
+            self.lockFacing(false);
+            self.setTelegraphing(false);
+            self.clearAttackHitbox();
         }
     }
 }
