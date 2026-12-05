@@ -307,6 +307,16 @@ public class AssetManager {
         // frame 0..10 = ancang-ancang, frame 11..27 = hantam tanah + bangkit.
         registerMultiRowAnimation("lion_attack", "Enemies/Lionhead/Lionhead_Attack.png", 4, 7, 0, 3, 0.06f, Animation.PlayMode.NORMAL);
 
+        // ---- ENEMY: SlagHurler (Golem Lava) + proyektil ----
+        // Sheet badan: SEL SERAGAM 180x130 px, tengah badan di kolom 75, kaki di baris 125 (dari atas).
+        registerGridRowAnimation("slag_idle",   "Enemies/SlagHurler/SlagHurler_Idle.png",   1, 5, 0, 5, 0.12f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("slag_walk",   "Enemies/SlagHurler/SlagHurler_Walk.png",   1, 12, 0, 12, 0.08f, Animation.PlayMode.LOOP); // 12 frame: kaki kiri melangkah (1-6), kaki kanan melangkah (7-12)
+        // frame 0..1 = ancang-ancang, 2..3 = muntah lava, 4 = bangkit
+        registerGridRowAnimation("slag_attack", "Enemies/SlagHurler/SlagHurler_Attack.png", 1, 5, 0, 5, 0.12f, Animation.PlayMode.NORMAL);
+        // Bola lava terbang (sel 140x60, pusat bola di 100,30) & ledakannya (sel 100x100)
+        registerGridRowAnimation("slag_proj",   "Enemies/SlagHurler/SlagHurler_Projectile.png", 1, 7, 0, 7, 0.07f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("slag_impact", "Enemies/SlagHurler/SlagHurler_Impact.png",     1, 8, 0, 8, 0.06f, Animation.PlayMode.NORMAL);
+
         // ---- ENEMY: ShieldBulwark ----
         registerAnimationFromSheet("bulwark_idle",     "sprites/shield_bulwark.png", 44, 56, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);
         registerAnimationFromSheet("bulwark_guard",    "sprites/shield_bulwark.png", 44, 56, 1, 0, 2, 0.20f, Animation.PlayMode.LOOP);

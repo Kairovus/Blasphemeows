@@ -27,6 +27,7 @@ import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.enemy.ForgeBrute;
 import com.Blasphemeows.enemy.ShieldBulwark;
 import com.Blasphemeows.enemy.ShurikenNinja;
+import com.Blasphemeows.enemy.SlagHurler;
 import com.Blasphemeows.enemy.TempleMonk;
 import com.Blasphemeows.enemy.TrainingDummy;
 import com.Blasphemeows.enemy.factory.AshenFoundryEnemyFactory;
@@ -137,6 +138,20 @@ public class Main extends ApplicationAdapter {
     private static final int LION_WINDUP_FRAMES = 11;   // frame 0..10
     private static final int LION_ATTACK_FRAMES = 28;   // total frame di sheet
 
+    // Slag Hurler (golem lava). Sel 180x130, anchor = tengah badan & garis kaki. 0.8 = tinggi +-83 px.
+    private static final float SLAG_SCALE = 0.8f;
+    private static final float SLAG_BODY_X = 75f;
+    private static final float SLAG_FEET_Y = 125f;
+    private static final float SLAG_HP_BAR_Y = 90f; // health bar di atas kepala golem
+    // Proyektil lava: skala & titik pusat bola di dalam sel
+    private static final float SLAG_PROJ_SCALE = 0.9f;
+    private static final float SLAG_PROJ_CX = 100f;
+    private static final float SLAG_PROJ_CY = 30f;
+    // per proyektil: {sudut terbang (derajat), umur (detik)}
+    private final Map<Projectile, float[]> slagProjState = new HashMap<Projectile, float[]>();
+    // per ledakan: {x tengah, y tengah, umur (detik)}
+    private final List<float[]> slagImpacts = new ArrayList<float[]>();
+
     @Override
     public void create() {
         batch = new SpriteBatch();
@@ -203,6 +218,8 @@ public class Main extends ApplicationAdapter {
         activePortals.clear();
         activeEnemies.clear();
         activeWorldProjectiles.clear();
+        slagProjState.clear();
+        slagImpacts.clear();
         activePlatforms.clear();
         activeCheckpoints.clear();
         activeWeaponStations.clear();
@@ -438,7 +455,22 @@ public class Main extends ApplicationAdapter {
         // 5. Update and Resolve All Projectiles
         for (int i = activeWorldProjectiles.size() - 1; i >= 0; i--) {
             Projectile proj = activeWorldProjectiles.get(i);
+            float oldProjX = proj.getX();
+            float oldProjY = proj.getY();
             proj.update(delta, groundY);
+
+            if (proj.getType() == Projectile.Type.MOLTEN_SLAG) {
+                float[] st = slagProjState.get(proj);
+                if (st == null) {
+                    st = new float[] {0f, 0f};
+                    slagProjState.put(proj, st);
+                }
+                float mx = proj.getX() - oldProjX;
+                float my = proj.getY() - oldProjY;
+                // Putar sprite mengikuti arah lintasan
+                if (mx != 0f || my != 0f) st[0] = (float) Math.toDegrees(Math.atan2(my, mx));
+                st[1] += delta;
+            }
 
             if (proj.isActive()) {
                 if (proj.isHostile()) {
@@ -456,6 +488,12 @@ public class Main extends ApplicationAdapter {
             }
 
             if (!proj.isActive()) {
+                if (proj.getType() == Projectile.Type.MOLTEN_SLAG) {
+                    slagImpacts.add(new float[] {
+                        proj.getX() + proj.getWidth() / 2f,
+                        Math.max(proj.getY() + proj.getHeight() / 2f, groundY + 16f), 0f });
+                    slagProjState.remove(proj);
+                }
                 activeWorldProjectiles.remove(i);
             }
         }
@@ -551,6 +589,9 @@ public class Main extends ApplicationAdapter {
 
         // Render Projectiles
         for (Projectile proj : activeWorldProjectiles) {
+            // Lava slag digambar pakai sprite (lihat bagian 2A-6)
+            if (proj.getType() == Projectile.Type.MOLTEN_SLAG
+                && AssetManager.getInstance().getAnimation("slag_proj") != null) continue;
             shapeRenderer.setColor(proj.getType().getColor());
             if (proj.getType() == Projectile.Type.GLACIAL_ORB || proj.getType() == Projectile.Type.FIREBALL) {
                 shapeRenderer.circle(proj.getX() + proj.getWidth() / 2f, proj.getY() + proj.getHeight() / 2f, proj.getWidth() / 2f);
@@ -573,7 +614,10 @@ public class Main extends ApplicationAdapter {
             boolean hasLionSprite = enemy instanceof ForgeBrute
                 && AssetManager.getInstance().getAnimation("lion_idle") != null;
 
-            if (!hasMonkSprite && !hasNinjaSprite && !hasHarpySprite && !hasLionSprite) {
+            boolean hasSlagSprite = enemy instanceof SlagHurler
+                && AssetManager.getInstance().getAnimation("slag_idle") != null;
+
+            if (!hasMonkSprite && !hasNinjaSprite && !hasHarpySprite && !hasLionSprite && !hasSlagSprite) {
                 if (enemy.isFrozen()) {
                     shapeRenderer.setColor(Color.SKY);
                 } else if (enemy.isStunnedOrFrozen()) {
@@ -593,10 +637,11 @@ public class Main extends ApplicationAdapter {
             // Health bar (tetap muncul untuk semua musuh)
             float barW = enemy.getWidth();
             float hpPct = (float) enemy.getHp() / enemy.getMaxHp();
+            float barY = enemy.getY() + (hasSlagSprite ? SLAG_HP_BAR_Y : enemy.getHeight() + 6);
             shapeRenderer.setColor(Color.BLACK);
-            shapeRenderer.rect(enemy.getX(), enemy.getY() + enemy.getHeight() + 6, barW, 5);
+            shapeRenderer.rect(enemy.getX(), barY, barW, 5);
             shapeRenderer.setColor(enemy instanceof TrainingDummy ? Color.GREEN : Color.RED);
-            shapeRenderer.rect(enemy.getX(), enemy.getY() + enemy.getHeight() + 6, barW * hpPct, 5);
+            shapeRenderer.rect(enemy.getX(), barY, barW * hpPct, 5);
         }
         shapeRenderer.end();
 
@@ -872,6 +917,98 @@ public class Main extends ApplicationAdapter {
             batch.draw(lFrame, lAnchorX - lOriginX, lAnchorY - lOriginY, lOriginX, lOriginY, lDrawW, lDrawH,
                 lFacingRight ? 1f : -1f, 1f, 0f);
             batch.setColor(Color.WHITE);
+        }
+
+        // --- 2A-5. RENDER ENEMY SPRITES (Slag Hurler) ---
+        for (Enemy enemy : activeEnemies) {
+            if (!enemy.isAlive() || !(enemy instanceof SlagHurler)) continue;
+            if (AssetManager.getInstance().getAnimation("slag_idle") == null) continue;
+
+            SlagHurler slag = (SlagHurler) enemy;
+
+            boolean sAttacking = (slag.isWindingUp() || slag.isRecovering())
+                && AssetManager.getInstance().getAnimation("slag_attack") != null;
+            String sKey = "slag_idle";
+            if (sAttacking) {
+                sKey = "slag_attack";
+            } else if (slag.isMoving() && AssetManager.getInstance().getAnimation("slag_walk") != null) {
+                sKey = "slag_walk";
+            }
+
+            String sPrevKey = enemyLastAnimMap.getOrDefault(enemy, "");
+            float sAnimTime = enemyAnimTimeMap.getOrDefault(enemy, 0f);
+            if (!sKey.equals(sPrevKey)) {
+                sAnimTime = 0f;
+                enemyLastAnimMap.put(enemy, sKey);
+            } else {
+                sAnimTime += delta;
+            }
+            enemyAnimTimeMap.put(enemy, sAnimTime);
+
+            Animation<TextureRegion> sAnim = AssetManager.getInstance().getAnimation(sKey);
+            TextureRegion sFrame;
+            if (sAttacking) {
+                // Frame diambil dari timer, jadi lava muncrat pas proyektil keluar
+                int idx;
+                if (slag.isWindingUp()) {
+                    idx = slag.getWindupProgress() < 0.5f ? 0 : 1;
+                } else {
+                    float p = slag.getRecoverProgress();
+                    idx = p < 0.35f ? 2 : (p < 0.7f ? 3 : 4);
+                }
+                sFrame = sAnim.getKeyFrames()[idx];
+            } else {
+                sFrame = sAnim.getKeyFrame(sAnimTime, true);
+            }
+
+            if (enemy.isFrozen()) {
+                batch.setColor(Color.SKY);
+            } else if (enemy.isStunnedOrFrozen()) {
+                batch.setColor(Color.YELLOW);
+            } else {
+                batch.setColor(Color.WHITE);
+            }
+
+            float sDrawW = sFrame.getRegionWidth() * SLAG_SCALE;
+            float sDrawH = sFrame.getRegionHeight() * SLAG_SCALE;
+            float sOriginX = SLAG_BODY_X * SLAG_SCALE;
+            float sOriginY = (sFrame.getRegionHeight() - SLAG_FEET_Y) * SLAG_SCALE;
+            float sAnchorX = enemy.getX() + enemy.getWidth() / 2f;
+            float sAnchorY = enemy.getY();
+            batch.draw(sFrame, sAnchorX - sOriginX, sAnchorY - sOriginY, sOriginX, sOriginY, sDrawW, sDrawH,
+                slag.facesRight() ? 1f : -1f, 1f, 0f);
+            batch.setColor(Color.WHITE);
+        }
+
+        // --- 2A-6. RENDER PROYEKTIL LAVA & LEDAKANNYA ---
+        Animation<TextureRegion> slagProjAnim = AssetManager.getInstance().getAnimation("slag_proj");
+        if (slagProjAnim != null) {
+            for (Projectile proj : activeWorldProjectiles) {
+                if (proj.getType() != Projectile.Type.MOLTEN_SLAG) continue;
+                float[] st = slagProjState.get(proj);
+                if (st == null) continue;
+                TextureRegion f = slagProjAnim.getKeyFrame(st[1], true);
+                float w = f.getRegionWidth() * SLAG_PROJ_SCALE;
+                float h = f.getRegionHeight() * SLAG_PROJ_SCALE;
+                float ox = SLAG_PROJ_CX * SLAG_PROJ_SCALE;
+                float oy = (f.getRegionHeight() - SLAG_PROJ_CY) * SLAG_PROJ_SCALE;
+                float cx = proj.getX() + proj.getWidth() / 2f;
+                float cy = proj.getY() + proj.getHeight() / 2f;
+                batch.draw(f, cx - ox, cy - oy, ox, oy, w, h, 1f, 1f, st[0]);
+            }
+        }
+        Animation<TextureRegion> slagImpactAnim = AssetManager.getInstance().getAnimation("slag_impact");
+        for (int i = slagImpacts.size() - 1; i >= 0; i--) {
+            float[] fx = slagImpacts.get(i);
+            fx[2] += delta;
+            if (slagImpactAnim == null || slagImpactAnim.isAnimationFinished(fx[2])) {
+                slagImpacts.remove(i);
+                continue;
+            }
+            TextureRegion f = slagImpactAnim.getKeyFrame(fx[2]);
+            float w = f.getRegionWidth() * SLAG_PROJ_SCALE;
+            float h = f.getRegionHeight() * SLAG_PROJ_SCALE;
+            batch.draw(f, fx[0] - w / 2f, fx[1] - h / 2f, w, h);
         }
 
         // --- 2B. RENDER PLAYER SPRITE (Si Meong) ---
