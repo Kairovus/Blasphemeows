@@ -437,6 +437,45 @@ public class AssetManager {
         // 28 frame: 0..10 ancang-ancang, 11..27 hantam tanah + bangkit. Frame dipilih dari fase hitbox serangan.
         registerMultiRowAnimation("lion_attack", "Enemies/Lionhead/Lionhead_Attack.png", 4, 7, 0, 3, 0.06f, Animation.PlayMode.NORMAL);
 
+        // ---- BOSS: The Anvil Warden (Ashen Foundry) ----
+        // Semua sheet karakter: sel 440x360, tengah badan (kisi tungku) di kolom 200, kaki di baris 340.
+        registerGridRowAnimation("anvil_idle", "Enemies/AnvilWarden/Anvil_Idle.png", 1, 6, 0, 6, 0.16f, Animation.PlayMode.LOOP_PINGPONG);
+        registerGridRowAnimation("anvil_walk", "Enemies/AnvilWarden/Anvil_Walk.png", 1, 8, 0, 8, 0.2f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("anvil_strike", "Enemies/AnvilWarden/Anvil_AnvilStrike.png", 1, 6, 0, 6, 0.1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("anvil_leap", "Enemies/AnvilWarden/Anvil_LeapSlam.png", 1, 6, 0, 6, 0.1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("anvil_over", "Enemies/AnvilWarden/Anvil_Overheat.png", 1, 6, 0, 6, 0.2f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("anvil_cool", "Enemies/AnvilWarden/Anvil_Cooling.png", 1, 4, 0, 4, 0.4f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("anvil_death", "Enemies/AnvilWarden/Anvil_Death.png", 1, 6, 0, 6, 0.35f, Animation.PlayMode.NORMAL);
+        // VFX Anvil Warden (titik jangkar di GameScreen)
+        registerGridRowAnimation("anvil_burst", "Enemies/AnvilWarden/Vfx_Burst.png", 1, 4, 0, 4, 0.08f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("anvil_fissure", "Enemies/AnvilWarden/Vfx_Fissure.png", 1, 6, 0, 6, 0.1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("anvil_fire", "Enemies/AnvilWarden/Vfx_Fire.png", 1, 4, 0, 4, 0.12f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("anvil_steam", "Enemies/AnvilWarden/Vfx_Steam.png", 1, 4, 0, 4, 0.3f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("anvil_chunk", "Enemies/AnvilWarden/Vfx_IronChunk.png", 1, 6, 0, 6, 0.07f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("anvil_core", "Enemies/AnvilWarden/Vfx_ForgeCore.png", 1, 1, 0, 1, 1f, Animation.PlayMode.NORMAL);
+
+        // ---- SUPER_MEGA_CRAZY_KILLER_BOSS (final boss Hollow Altars): foto asli kucing + bayangan + altar ----
+        String cat = "Enemies/FinalCat/";
+        String[][] catPoses = { { "cat_stare", "Cat_Stare.png" }, { "cat_sleep", "Cat_Sleep.png" },
+                { "cat_yawn", "Cat_Yawn.png" }, { "cat_swat", "Cat_Swat.png" }, { "cat_lick", "Cat_Lick.png" },
+                { "cat_faint", "Cat_Faint.png" }, { "cat_box", "Cat_Box.png" },
+                { "cat_altar", "Prop_Altar.png" }, { "cat_candle", "Prop_Candle.png" },
+                { "cat_chalice", "Prop_Chalice.png" }, { "cat_bell", "Prop_Bell.png" } };
+        for (String[] cp : catPoses) {
+            registerGridRowAnimation(cp[0], cat + cp[1], 1, 1, 0, 1, 1f, Animation.PlayMode.NORMAL);
+        }
+        int[][] grid2x2 = { { 0, 0 }, { 0, 1 }, { 1, 0 }, { 1, 1 } };
+        int[][] grid2x3 = { { 0, 0 }, { 0, 1 }, { 0, 2 }, { 1, 0 }, { 1, 1 }, { 1, 2 } };
+        registerCoordAnimation("cat_sh_idle", cat + "Shadow_Idle.png", 2, 2, grid2x2, 0.42f, Animation.PlayMode.LOOP_PINGPONG);
+        registerCoordAnimation("cat_sh_paw", cat + "Shadow_Paw.png", 2, 3, grid2x3, 0.1f, Animation.PlayMode.NORMAL);
+        registerCoordAnimation("cat_sh_tail", cat + "Shadow_Tail.png", 2, 3, grid2x3, 0.1f, Animation.PlayMode.NORMAL);
+        registerCoordAnimation("cat_sh_roar", cat + "Shadow_Roar.png", 2, 3, grid2x3, 0.1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("cat_boxbreak", cat + "Box_Break.png", 1, 4, 0, 4, 0.15f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("cat_laser", cat + "Vfx_Laser.png", 1, 4, 0, 4, 0.1f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("cat_ring", cat + "Vfx_Ring.png", 1, 6, 0, 6, 0.1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("cat_claws", cat + "Vfx_Claws.png", 1, 6, 0, 6, 0.1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("cat_zzz", cat + "Vfx_Zzz.png", 1, 4, 0, 4, 0.35f, Animation.PlayMode.LOOP);
+
         // ---- BOSS: Rootwarden (Overgrown Spire) ----
         // Sel 224x224 px: tengah badan di kolom 112, kaki di baris 213.
         // Idle 6 frame dimainkan bolak-balik (napas naik lalu turun, cahaya Frost Heart ikut berdenyut).

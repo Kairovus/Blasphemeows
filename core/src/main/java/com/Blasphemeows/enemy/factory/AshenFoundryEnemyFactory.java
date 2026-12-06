@@ -4,6 +4,7 @@ import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.enemy.ForgeBrute;
 import com.Blasphemeows.enemy.ShieldBulwark;
 import com.Blasphemeows.enemy.SlagHurler;
+import com.Blasphemeows.enemy.boss.AnvilWardenBoss;
 
 /**
  * Concrete Factory for Branch 2: Ashen Foundry.
@@ -23,6 +24,11 @@ public class AshenFoundryEnemyFactory extends EnemyFactory {
     @Override
     public Enemy createSpecialEnemy(float x, float y) {
         return new ShieldBulwark(x, y);
+    }
+
+    @Override
+    public Enemy createBoss(float x, float y) {
+        return new AnvilWardenBoss(x, y);
     }
 
     @Override

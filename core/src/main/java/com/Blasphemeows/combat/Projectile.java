@@ -14,6 +14,7 @@ public class Projectile {
     public enum Type {
         SHURIKEN(Color.LIGHT_GRAY, 14f, 14f, false, "Shuriken"),
         MOLTEN_SLAG(Color.ORANGE, 18f, 18f, true, "Molten Slag"),
+        IRON_CHUNK(Color.ORANGE, 18f, 18f, true, "Iron Chunk"),
         FIREBALL(Color.FIREBRICK, 20f, 20f, false, "Fireball"),
         GLACIAL_ORB(Color.CYAN, 22f, 22f, false, "Glacial Orb"),
         FROST_ORB(Color.SKY, 22f, 22f, false, "Frost Orb"),
