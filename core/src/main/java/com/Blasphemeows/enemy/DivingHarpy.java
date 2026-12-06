@@ -127,4 +127,9 @@ public class DivingHarpy extends Enemy {
             self.clearAttackHitbox();
         }
     }
+
+    /** True saat Harpy sedang menukik (renderer pakai animasi harpy_dive). */
+    public boolean isDiving() {
+        return state == State.DIVE;
+    }
 }
