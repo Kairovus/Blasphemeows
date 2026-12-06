@@ -12,6 +12,7 @@ import com.Blasphemeows.core.SaveData;
 import com.Blasphemeows.core.SaveManager;
 import com.Blasphemeows.enemy.DivingHarpy;
 import com.Blasphemeows.enemy.ForgeBrute;
+import com.Blasphemeows.enemy.Pyromancer;
 import com.Blasphemeows.enemy.SlagHurler;
 import com.Blasphemeows.enemy.boss.BossEnemy;
 import com.Blasphemeows.enemy.boss.FallenAbbotBoss;
@@ -220,6 +221,20 @@ public class GameScreen extends ScreenAdapter {
     private static final float SLAG_SCALE = 0.8f;
     private static final float SLAG_BODY_X = 75f;
     private static final float SLAG_FEET_Y = 125f;
+    // Shield Bulwark (rhino + perisai menara): sel 173x159, tengah badan kolom 95, kaki baris 152
+    private static final float BULWARK_SCALE = 0.7f;
+    private static final float BULWARK_BODY_X = 95f;
+    private static final float BULWARK_FEET_Y = 152f;
+    private static final float BULWARK_HP_BAR_Y = 104f;
+    // Nature Wizard (Pyromancer): sel 256x256, tengah badan di (118, 130)
+    private static final float WIZ_SCALE = 0.38f;
+    private static final float WIZ_BODY_CX = 118f;
+    private static final float WIZ_BODY_CY = 130f;
+    private static final float WIZ_HP_BAR_DY = 42f;
+    // Monk Dash (Meong_MonkDash.png, sheet 1069x597, 5 frame beda lebar)
+    private static final float MONK_DASH_K = 0.82f;
+    private static final float[] MONK_DASH_HEAD_X = { 144f, 179.5f, 194.5f, 213f, 135f };
+    private static final float[] MONK_DASH_FEET_Y = { 385f, 386f, 384f, 386f, 384f };
     // Rootwarden (golem kayu): sel 224x224, tengah badan kolom 112, kaki baris 213
     private static final float ROOT_SCALE = 0.8f;
     private static final float ROOT_BODY_X = 112f;
@@ -1660,12 +1675,16 @@ public class GameScreen extends ScreenAdapter {
                     && AssetManager.getInstance().getAnimation("lion_idle") != null;
             boolean hasSlagSprite = enemy instanceof SlagHurler
                     && AssetManager.getInstance().getAnimation("slag_idle") != null;
+            boolean hasBulwarkSprite = enemy instanceof ShieldBulwark
+                    && AssetManager.getInstance().getAnimation("bulwark_idle") != null;
+            boolean hasWizSprite = enemy instanceof Pyromancer
+                    && AssetManager.getInstance().getAnimation("wiz_idle") != null;
             boolean hasRootSprite = (enemy instanceof RootwardenBoss
                     && AssetManager.getInstance().getAnimation("root_idle") != null)
                     || (enemy instanceof RootNode && AssetManager.getInstance().getFrames("vfx_rootnode") != null);
 
             if (!hasMonkSprite && !hasNinjaSprite && !hasHarpySprite && !hasAbbotSprite
-                    && !hasLionSprite && !hasSlagSprite && !hasRootSprite) {
+                    && !hasLionSprite && !hasSlagSprite && !hasBulwarkSprite && !hasWizSprite && !hasRootSprite) {
                 if (enemy.isFrozen()) {
                     shapeRenderer.setColor(Color.SKY);
                 } else if (enemy.isStunnedOrFrozen()) {
@@ -1696,10 +1715,12 @@ public class GameScreen extends ScreenAdapter {
 
             float barW = enemy.getWidth();
             float hpPct = (float) enemy.getHp() / enemy.getMaxHp();
+            float barY = enemy.getY() + (hasBulwarkSprite ? BULWARK_HP_BAR_Y
+                    : (hasWizSprite ? enemy.getHeight() / 2f + WIZ_HP_BAR_DY : enemy.getHeight() + 6));
             shapeRenderer.setColor(Color.BLACK);
-            shapeRenderer.rect(enemy.getX(), enemy.getY() + enemy.getHeight() + 6, barW, 5);
+            shapeRenderer.rect(enemy.getX(), barY, barW, 5);
             shapeRenderer.setColor(enemy instanceof TrainingDummy ? Color.GREEN : Color.RED);
-            shapeRenderer.rect(enemy.getX(), enemy.getY() + enemy.getHeight() + 6, barW * hpPct, 5);
+            shapeRenderer.rect(enemy.getX(), barY, barW * hpPct, 5);
         }
 
         shapeRenderer.end();
@@ -2344,6 +2365,89 @@ public class GameScreen extends ScreenAdapter {
         batch.setColor(Color.WHITE);
     }
 
+    /** Shield Bulwark: frame serangan mengikuti fase hitbox; stance pecah (stun) memakai pose perisai terbuka. */
+    private void drawBulwarkSprite(ShieldBulwark bulwark, float delta) {
+        AssetManager am = AssetManager.getInstance();
+        if (am.getAnimation("bulwark_idle") == null) return;
+        boolean moving = movedSinceLastFrame(bulwark);
+        boolean hasAttackAnim = am.getAnimation("bulwark_attack") != null;
+        boolean attacking = hasAttackAnim
+                && (bulwark.isWindingUp() || bulwark.isBashing() || bulwark.isRecovering());
+        boolean staggered = hasAttackAnim && bulwark.isStunnedOrFrozen() && !bulwark.isFrozen();
+
+        String key = "bulwark_idle";
+        if (attacking || staggered) {
+            key = "bulwark_attack";
+        } else if (moving && am.getAnimation("bulwark_walk") != null) {
+            key = "bulwark_walk";
+        }
+
+        float t = advanceEnemyAnim(bulwark, key, delta);
+        Animation<TextureRegion> anim = am.getAnimation(key);
+        TextureRegion frame;
+        if (attacking || staggered) {
+            int idx;
+            if (staggered) {
+                idx = 3;
+            } else if (bulwark.isWindingUp()) {
+                float p = bulwark.getWindupProgress();
+                idx = p < 0.15f ? 0 : (p < 0.30f ? 1 : (p < 0.50f ? 2 : (p < 0.75f ? 3 : 4)));
+            } else if (bulwark.isBashing()) {
+                float p = bulwark.getBashProgress();
+                idx = p < 0.34f ? 5 : (p < 0.67f ? 6 : 7);
+            } else {
+                float p = bulwark.getRecoverProgress();
+                idx = p < 0.25f ? 8 : (p < 0.50f ? 9 : (p < 0.75f ? 10 : 11));
+            }
+            frame = anim.getKeyFrames()[idx];
+        } else {
+            frame = anim.getKeyFrame(t, true);
+        }
+        tintForStatus(bulwark);
+        drawAnchored(frame, bulwark, BULWARK_SCALE, BULWARK_BODY_X, BULWARK_FEET_Y, bulwark.isFacingRight());
+        batch.setColor(Color.WHITE);
+    }
+
+    /** Nature Wizard (Pyromancer): melayang di udara; frame cast mengikuti progres charge/recover orb. */
+    private void drawWizardSprite(Pyromancer wiz, float delta) {
+        AssetManager am = AssetManager.getInstance();
+        if (am.getAnimation("wiz_idle") == null) return;
+        boolean moving = movedSinceLastFrame(wiz);
+        boolean casting = wiz.isCasting() && am.getAnimation("wiz_cast") != null;
+
+        String key = "wiz_idle";
+        if (casting) {
+            key = "wiz_cast";
+        } else if (moving && am.getAnimation("wiz_fly") != null) {
+            key = "wiz_fly";
+        }
+
+        float t = advanceEnemyAnim(wiz, key, delta);
+        Animation<TextureRegion> anim = am.getAnimation(key);
+        TextureRegion frame;
+        if (casting) {
+            int idx;
+            if (wiz.isCharging()) {
+                idx = Math.min((int) (wiz.getChargeProgress() * 4f), 3);
+            } else {
+                idx = wiz.getRecoverProgress() < 0.5f ? 4 : 5;
+            }
+            frame = anim.getKeyFrames()[idx];
+        } else {
+            frame = anim.getKeyFrame(t, true);
+        }
+
+        tintForStatus(wiz);
+        float w = frame.getRegionWidth() * WIZ_SCALE;
+        float h = frame.getRegionHeight() * WIZ_SCALE;
+        float ox = WIZ_BODY_CX * WIZ_SCALE;
+        float oy = (frame.getRegionHeight() - WIZ_BODY_CY) * WIZ_SCALE;
+        float cx = wiz.getX() + wiz.getWidth() / 2f;
+        float cy = wiz.getY() + wiz.getHeight() / 2f;
+        batch.draw(frame, cx - ox, cy - oy, ox, oy, w, h, wiz.isFacingRight() ? 1f : -1f, 1f, 0f);
+        batch.setColor(Color.WHITE);
+    }
+
     /** Ledakan bola lava (8 frame x 0.06 dtk). */
     private void drawSlagImpacts(float delta) {
         TextureRegion[] frames = AssetManager.getInstance().getFrames("slag_impact");
@@ -2772,6 +2876,10 @@ public class GameScreen extends ScreenAdapter {
                 drawLionSprite((ForgeBrute) enemy, delta);
             } else if (enemy instanceof SlagHurler) {
                 drawSlagSprite((SlagHurler) enemy, delta);
+            } else if (enemy instanceof ShieldBulwark) {
+                drawBulwarkSprite((ShieldBulwark) enemy, delta);
+            } else if (enemy instanceof Pyromancer) {
+                drawWizardSprite((Pyromancer) enemy, delta);
             } else if (enemy instanceof RootwardenBoss) {
                 drawRootwardenSprite((RootwardenBoss) enemy, delta);
             } else if (enemy instanceof RootNode) {
@@ -2814,7 +2922,9 @@ public class GameScreen extends ScreenAdapter {
             }
             animKey = baseAttackKey + "#" + sequence;
         } else if (state instanceof DashState) {
-            animKey = "Meong_Dash";
+            boolean monkDashUnlocked = GameManager.getInstance().isRegionCompleted(GameManager.Region.FORGOTTEN_TEMPLE)
+                    && AssetManager.getInstance().getAnimation("Meong_MonkDash") != null;
+            animKey = monkDashUnlocked ? "Meong_MonkDash" : "Meong_Dash";
         } else if (state instanceof SeismicSlamState && AssetManager.getInstance().getAnimation("Meong_Slam") != null) {
             animKey = "Meong_Slam";
         } else if (state instanceof JumpState || state instanceof SeismicSlamState) {
@@ -2880,17 +2990,21 @@ public class GameScreen extends ScreenAdapter {
                 drawHeight = 140f;
                 xOffset = player.isFacingRight() ? 14f : -14f;
                 drawY = player.getY() - 36f;
-            } else if (lookupKey.equals("Meong_Dash")) {
-                // Sheet dash memakai sel yang sama dengan Run (339x306), jadi ukurannya disamakan
-                drawWidth = 140f;
-                drawHeight = 140f;
-                xOffset = player.isFacingRight() ? 14f : -14f;
-                drawY = player.getY() - 24f;
+            } else if (lookupKey.equals("Meong_MonkDash")) {
+                int fi = Math.min(animation.getKeyFrameIndex(playerAnimTime), MONK_DASH_HEAD_X.length - 1);
+                float sx = (140f / 339f) * MONK_DASH_K;
+                float sy = (140f / 306f) * MONK_DASH_K;
+                drawWidth = frame.getRegionWidth() * sx;
+                drawHeight = frame.getRegionHeight() * sy;
+                float headFromCenter = MONK_DASH_HEAD_X[fi] * sx - drawWidth / 2f;
+                float xOff = -1.1f - headFromCenter;
+                xOffset = player.isFacingRight() ? xOff : -xOff;
+                drawY = player.getY() - 1f - (frame.getRegionHeight() - MONK_DASH_FEET_Y[fi]) * sy;
             } else {
                 drawWidth = 140f;
                 drawHeight = 140f;
                 xOffset = player.isFacingRight() ? 14f : -14f;
-                drawY = player.getY() - (lookupKey.equals("Meong_Run") ? 20f : 28f);
+                drawY = player.getY() - 28f;
             }
 
             float drawX = player.getX() + player.getWidth() / 2f - drawWidth / 2f + xOffset;

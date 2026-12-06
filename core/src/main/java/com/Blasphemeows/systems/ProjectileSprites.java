@@ -36,6 +36,9 @@ public final class ProjectileSprites {
         if (p.getType() == Projectile.Type.FROST_ORB) {
             return AssetManager.getInstance().getFrames("vfx_frostorb") != null;
         }
+        if (p.getType() == Projectile.Type.FIREBALL && p.isHostile()) {
+            return AssetManager.getInstance().getFrames("wiz_orb") != null;
+        }
         return regionFor(p) != null;
     }
 
@@ -86,7 +89,27 @@ public final class ProjectileSprites {
         batch.draw(f, cx - ox, cy - oy, ox, oy, w, h, 1f, 1f, angle);
     }
 
+    /** Orb energi Nature Wizard: diputar mengikuti arah terbang. Pusat bola di sel = (40, 33). */
+    private static void drawWizardOrb(SpriteBatch batch, Projectile p) {
+        TextureRegion[] frames = AssetManager.getInstance().getFrames("wiz_orb");
+        if (frames == null) return;
+        TextureRegion f = frames[(int) (p.getAge() / 0.07f) % frames.length];
+        float scale = 0.7f;
+        float w = f.getRegionWidth() * scale;
+        float h = f.getRegionHeight() * scale;
+        float ox = 40f * scale;
+        float oy = (f.getRegionHeight() - 33f) * scale;
+        float cx = p.getX() + p.getWidth() / 2f;
+        float cy = p.getY() + p.getHeight() / 2f;
+        float angle = (float) Math.toDegrees(Math.atan2(p.getVelocityY(), p.getVelocityX()));
+        batch.draw(f, cx - ox, cy - oy, ox, oy, w, h, 1f, 1f, angle);
+    }
+
     public static void draw(SpriteBatch batch, Projectile p) {
+        if (p.getType() == Projectile.Type.FIREBALL && p.isHostile()) {
+            drawWizardOrb(batch, p);
+            return;
+        }
         if (p.getType() == Projectile.Type.FROST_ORB) {
             drawFrostOrb(batch, p);
             return;

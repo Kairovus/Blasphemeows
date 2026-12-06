@@ -1,9 +1,10 @@
 package com.Blasphemeows.enemy;
 
-import com.Blasphemeows.player.Player;
+import com.Blasphemeows.combat.Hitbox;
 import com.Blasphemeows.enemy.ai.ApproachState;
 import com.Blasphemeows.enemy.ai.ChaseMovement;
 import com.Blasphemeows.enemy.ai.MeleeHitboxAction;
+import com.Blasphemeows.player.Player;
 
 /**
  * Ashen Foundry - Special Enemy.
@@ -15,6 +16,8 @@ import com.Blasphemeows.enemy.ai.MeleeHitboxAction;
  * Strategy: ChaseMovement + MeleeHitboxAction (membuka vulnerability window pada fase startup)
  */
 public class ShieldBulwark extends Enemy {
+    public static final String STATE_BASH = "Bulwark Shield Bash";
+
     private boolean staggered;
 
     public ShieldBulwark(float x, float y) {
@@ -25,7 +28,7 @@ public class ShieldBulwark extends Enemy {
 
         ApproachState guard = new ApproachState("Bulwark Guard", new ChaseMovement(50f));
         guard.addOption(new MeleeHitboxAction(50f, 40f, 26f, 60f, 50f, 0f, 0.80f, 0.35f, 0.50f, 3.5f, true),
-                "Bulwark Shield Bash");
+                STATE_BASH);
         stateMachine.start(this, guard);
     }
 
@@ -52,5 +55,39 @@ public class ShieldBulwark extends Enemy {
 
     public boolean isStaggered() {
         return staggered;
+    }
+
+    private boolean hasActiveBashHitbox() {
+        return STATE_BASH.equals(getStateName()) && currentAttackHitbox != null && !currentAttackHitbox.isFinished();
+    }
+
+    /** True saat perisai diturunkan & pedang diangkat (jendela vulnerable 0.8 dtk). */
+    public boolean isWindingUp() {
+        return hasActiveBashHitbox() && currentAttackHitbox.getCurrentPhase() == Hitbox.Phase.STARTUP;
+    }
+
+    /** True saat tebasan/bash sedang berlangsung (0.35 dtk). */
+    public boolean isBashing() {
+        return hasActiveBashHitbox() && currentAttackHitbox.getCurrentPhase() == Hitbox.Phase.ACTIVE;
+    }
+
+    /** True saat pemulihan setelah bash (0.5 dtk). */
+    public boolean isRecovering() {
+        return hasActiveBashHitbox() && currentAttackHitbox.getCurrentPhase() == Hitbox.Phase.RECOVERY;
+    }
+
+    /** 0..1 progres fase WINDUP. */
+    public float getWindupProgress() {
+        return isWindingUp() ? currentAttackHitbox.getPhaseProgress() : 0f;
+    }
+
+    /** 0..1 progres fase BASH. */
+    public float getBashProgress() {
+        return isBashing() ? currentAttackHitbox.getPhaseProgress() : 0f;
+    }
+
+    /** 0..1 progres fase RECOVERY. */
+    public float getRecoverProgress() {
+        return isRecovering() ? currentAttackHitbox.getPhaseProgress() : 0f;
     }
 }
