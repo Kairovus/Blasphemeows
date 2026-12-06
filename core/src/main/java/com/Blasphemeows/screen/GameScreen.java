@@ -1302,7 +1302,14 @@ public class GameScreen extends ScreenAdapter {
                 } else if ("special".equals(es.kind)) {
                     activeEnemies.add(currentEnemyFactory.createSpecialEnemy(es.x, es.y));
                 } else if ("boss".equals(es.kind)) {
-                    Enemy boss = currentEnemyFactory.createBoss(es.x, es.y);
+                    float spawnY = es.y;
+                    if (activeArenaMap != null) {
+                        float contourY = activeArenaMap.sampleGroundContourY(es.x + 36f);
+                        if (!Float.isNaN(contourY) && Math.abs(es.y - contourY) <= 160f) {
+                            spawnY = contourY;
+                        }
+                    }
+                    Enemy boss = currentEnemyFactory.createBoss(es.x, spawnY);
                     if (boss instanceof BossEnemy) {
                         activeBoss = (BossEnemy) boss;
                         activeBoss.addObserver(bossObserver);

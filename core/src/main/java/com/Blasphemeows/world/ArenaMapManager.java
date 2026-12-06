@@ -9,6 +9,9 @@ import com.Blasphemeows.core.GameManager;
 import com.Blasphemeows.enemy.DivingHarpy;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.enemy.TrainingDummy;
+import com.Blasphemeows.enemy.ai.EnemyActionStrategy;
+import com.Blasphemeows.enemy.ai.LeapSlamAction;
+import com.Blasphemeows.enemy.boss.BossEnemy;
 import com.Blasphemeows.player.Player;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.assets.loaders.FileHandleResolver;
@@ -490,8 +493,14 @@ public class ArenaMapManager implements Disposable {
             clampEnemyToMap(enemy);
             return;
         }
-        if (enemy instanceof com.Blasphemeows.enemy.Pyromancer
-                || enemy instanceof com.Blasphemeows.enemy.boss.BossEnemy) {
+        if (enemy instanceof BossEnemy) {
+            clampEnemyToMap(enemy);
+            float terrainFloorY = sampleGroundContourY(enemy.getX() + enemy.getWidth() * 0.5f);
+            resolveBossCollisions(colliders, (BossEnemy) enemy, prevX, prevY, terrainFloorY, delta);
+            clampEnemyToMap(enemy);
+            return;
+        }
+        if (enemy instanceof com.Blasphemeows.enemy.Pyromancer) {
             clampEnemyToMap(enemy);
             if (enemy.getY() < groundY) {
                 enemy.setY(groundY);
@@ -501,6 +510,59 @@ public class ArenaMapManager implements Disposable {
 
         resolveGroundedEnemyCollisions(colliders, enemy, prevX, prevY, groundY, delta);
         clampEnemyToMap(enemy);
+    }
+
+    static void resolveBossCollisions(
+            List<PolygonCollider> colliders,
+            BossEnemy boss,
+            float prevX,
+            float prevY,
+            float terrainFloorY,
+            float delta) {
+        for (PolygonCollider collider : colliders) {
+            if (!collider.isOneWay()) {
+                collider.pushEnemyOutOfSolidWalls(boss);
+            }
+        }
+
+        EnemyActionStrategy action = boss.getCurrentAction();
+        boolean airborneLeap = action instanceof LeapSlamAction && ((LeapSlamAction) action).isAirborne();
+        if (airborneLeap) {
+            float landingFloorY = terrainFloorY;
+            for (PolygonCollider collider : colliders) {
+                if (!collider.isOneWay()) {
+                    float surf = collider.findWalkableSurfaceY(boss.getX(), boss.getWidth(), boss.getY() + 8f);
+                    if (!Float.isNaN(surf)) {
+                        landingFloorY = Math.max(landingFloorY, surf);
+                    }
+                }
+            }
+            boss.setGroundY(landingFloorY);
+            if (boss.getY() < landingFloorY) {
+                boss.setY(landingFloorY);
+            }
+            return;
+        }
+
+        float bestSurfaceY = findBestWalkableSurface(colliders, boss.getX(), boss.getWidth(), prevY);
+        float targetFloorY = !Float.isNaN(bestSurfaceY) ? bestSurfaceY : terrainFloorY;
+        if (boss.getY() <= targetFloorY + 18f && prevY >= targetFloorY - 26f) {
+            boss.setY(targetFloorY);
+            boss.setVelocityY(0f);
+            boss.setGroundY(targetFloorY);
+        } else {
+            float vy = Math.max(-700f, boss.getVelocityY() - 1200f * delta);
+            float fallenY = boss.getY() + vy * delta;
+            if (fallenY <= targetFloorY) {
+                boss.setY(targetFloorY);
+                boss.setVelocityY(0f);
+                boss.setGroundY(targetFloorY);
+            } else {
+                boss.setY(fallenY);
+                boss.setVelocityY(vy);
+                boss.setGroundY(targetFloorY);
+            }
+        }
     }
 
     static boolean resolveFlyingHarpyCollisions(

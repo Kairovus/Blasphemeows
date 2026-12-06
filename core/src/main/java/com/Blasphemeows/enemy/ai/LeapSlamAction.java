@@ -29,6 +29,7 @@ public class LeapSlamAction implements EnemyActionStrategy {
     private Phase phase;
     private float timer;
     private float startX;
+    private float startY;
     private float targetX;
     private Hitbox slam;
 
@@ -78,6 +79,7 @@ public class LeapSlamAction implements EnemyActionStrategy {
                     phase = Phase.AIRBORNE;
                     timer = 0f;
                     startX = self.getX();
+                    startY = self.getGroundY();
                     // Posisi pemain dikunci saat lepas landas: pemain bisa menghindar dengan berpindah
                     targetX = target.getX() + target.getWidth() / 2f - self.getWidth() / 2f;
                     self.setTelegraphing(false);
@@ -87,7 +89,8 @@ public class LeapSlamAction implements EnemyActionStrategy {
             case AIRBORNE: {
                 float t = Math.min(1f, timer / airTime);
                 self.setX(startX + (targetX - startX) * t);
-                self.setY(self.getGroundY() + 4f * peakHeight * t * (1f - t));
+                float baseY = startY + (self.getGroundY() - startY) * t;
+                self.setY(baseY + 4f * peakHeight * t * (1f - t));
                 if (t >= 1f) {
                     land(self);
                 }

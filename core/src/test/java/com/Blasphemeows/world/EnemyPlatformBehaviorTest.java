@@ -8,6 +8,12 @@ import com.Blasphemeows.enemy.ForgeBrute;
 import com.Blasphemeows.enemy.ShieldBulwark;
 import com.Blasphemeows.enemy.SporeMinion;
 import com.Blasphemeows.enemy.TempleMonk;
+import com.Blasphemeows.enemy.ai.BossPhase;
+import com.Blasphemeows.enemy.ai.ChaseMovement;
+import com.Blasphemeows.enemy.ai.LeapSlamAction;
+import com.Blasphemeows.enemy.boss.BossEnemy;
+import com.Blasphemeows.enemy.boss.FallenAbbotBoss;
+import com.Blasphemeows.enemy.boss.RootwardenBoss;
 import com.Blasphemeows.model.PlayerAttributes;
 import com.Blasphemeows.player.Player;
 import java.util.Arrays;
@@ -190,5 +196,84 @@ class EnemyPlatformBehaviorTest {
         assertTrue(slopeMonk.getX() < 200f, "Enemy should walk down gentle slope past x=200, got x=" + slopeMonk.getX());
         assertTrue(slopeMonk.getY() < 160f && slopeMonk.getY() >= 80f,
                 "Enemy should smoothly descend slope surface, got y=" + slopeMonk.getY());
+    }
+
+    @Test
+    void bossFallsOntoLowerFloorAndFollowsSlopeInsteadOfFloating() {
+        PolygonCollider floor = PolygonCollider.fromRectangle(0f, 0f, 800f, 160f, false);
+        List<PolygonCollider> floorWorld = Collections.singletonList(floor);
+
+        // Spawn Rootwarden high above the floor (y=400 while floor is at y=160)
+        RootwardenBoss rootwarden = new RootwardenBoss(400f, 400f);
+        for (int i = 0; i < 90; i++) {
+            float prevX = rootwarden.getX();
+            float prevY = rootwarden.getY();
+            ArenaMapManager.resolveBossCollisions(floorWorld, rootwarden, prevX, prevY, 160f, DT);
+        }
+        assertEquals(160f, rootwarden.getY(), 0.5f, "Boss must fall onto lower floor instead of floating");
+        assertEquals(160f, rootwarden.getGroundY(), 0.5f, "Boss groundY must match floor at 160");
+
+        // Place FallenAbbot at top of a gentle slope (160 -> 80) and walk left downhill
+        PolygonCollider slope = new PolygonCollider(new float[] {
+                0f, 80f,
+                200f, 160f,
+                500f, 160f,
+                500f, 80f
+        }, false);
+        List<PolygonCollider> slopeWorld = Collections.singletonList(slope);
+
+        FallenAbbotBoss abbot = new FallenAbbotBoss(240f, 160f);
+        for (int i = 0; i < 120; i++) {
+            float prevX = abbot.getX();
+            float prevY = abbot.getY();
+            abbot.moveX(-70f * DT);
+            ArenaMapManager.resolveBossCollisions(slopeWorld, abbot, prevX, prevY, 80f, DT);
+        }
+        assertTrue(abbot.getX() < 200f, "Boss should walk onto slope past x=200");
+        assertTrue(abbot.getY() < 160f && abbot.getY() >= 80f,
+                "Boss should follow slope down instead of floating at 160, got y=" + abbot.getY());
+        assertEquals(abbot.getY(), abbot.getGroundY(), 1f, "Boss groundY must track slope elevation");
+    }
+
+    @Test
+    void bossLeapSlamKeepsArcAndLandsOnLowerGround() {
+        PolygonCollider highShelf = PolygonCollider.fromRectangle(300f, 120f, 200f, 56f, false);
+        PolygonCollider lowFloor = PolygonCollider.fromRectangle(0f, 0f, 800f, 80f, false);
+        List<PolygonCollider> world = Arrays.asList(highShelf, lowFloor);
+
+        final LeapSlamAction leap = new LeapSlamAction(
+                50f, 600f, 0.1f, 0.4f, 120f, 0.2f, 20f, 100f, 40f, 0f, 0f, 0f);
+        BossEnemy testBoss = new BossEnemy("Leap Tester", 360f, 176f, 72f, 150f, 500, 70f, 100f, 50f) {
+            {
+                addPhase(new BossPhase("Leap Phase", 1.0f, new ChaseMovement(50f), 0.05f, 0.05f)
+                        .add("Leap Slam", leap, 1, 50f, 600f), 1.0f);
+                startEncounter();
+            }
+        };
+
+        Player target = newPlayer(140f, 80f, true);
+        boolean sawAirborneAboveStart = false;
+        boolean landedOnLowFloor = false;
+
+        for (int i = 0; i < 240; i++) {
+            float prevX = testBoss.getX();
+            float prevY = testBoss.getY();
+            testBoss.update(DT, target);
+            float terrainFloorY = testBoss.getX() + testBoss.getWidth() * 0.5f >= 300f ? 176f : 80f;
+            ArenaMapManager.resolveBossCollisions(world, testBoss, prevX, prevY, terrainFloorY, DT);
+
+            if (leap.isAirborne() && testBoss.getY() > 176f) {
+                sawAirborneAboveStart = true;
+            }
+            if (sawAirborneAboveStart && leap.isLanding()) {
+                assertEquals(80f, testBoss.getY(), 1f, "Boss should land cleanly on lower floor at y=80");
+                assertEquals(80f, testBoss.getGroundY(), 1f, "Boss groundY should update to 80");
+                landedOnLowFloor = true;
+                break;
+            }
+        }
+
+        assertTrue(sawAirborneAboveStart, "Boss leap slam should preserve airborne parabolic arc");
+        assertTrue(landedOnLowFloor, "Boss leap slam should land on lower ground rather than mid-air at 176");
     }
 }
