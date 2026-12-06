@@ -57,7 +57,23 @@ public class Player {
         this.stateMachine.changeState(new IdleState());
     }
 
+    // Efek lambat (mis. terkena bola es / berdiri di petak es): kecepatan gerak dikali slowFactor
+    private float slowTimer = 0f;
+    private float slowFactor = 1f;
+
+    /** Memperlambat gerak pemain selama {@code duration} detik (factor 0.5 = setengah kecepatan). */
+    public void applySlow(float duration, float factor) {
+        if (factor < slowFactor || slowTimer <= 0f) slowFactor = factor;
+        slowTimer = Math.max(slowTimer, duration);
+    }
+
+    public boolean isSlowed() { return slowTimer > 0f; }
+
     public void update(float delta) {
+        if (slowTimer > 0f) {
+            slowTimer -= delta;
+            if (slowTimer <= 0f) slowFactor = 1f;
+        }
         // State machine update
         stateMachine.update(delta);
         comboManager.update(delta, this);
@@ -141,7 +157,7 @@ public class Player {
 
         if (direction != 0) {
             facingRight = direction > 0;
-            velocityX = direction * moveSpeed;
+            velocityX = direction * moveSpeed * slowFactor;
             if (!isAirborne && !(stateMachine.getCurrentState() instanceof MoveState)) {
                 stateMachine.changeState(new MoveState());
             }

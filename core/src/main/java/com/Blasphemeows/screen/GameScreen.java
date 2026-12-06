@@ -10,12 +10,20 @@ import com.Blasphemeows.core.GameManager;
 import com.Blasphemeows.core.SaveData;
 import com.Blasphemeows.core.SaveManager;
 import com.Blasphemeows.enemy.DivingHarpy;
+import com.Blasphemeows.enemy.ForgeBrute;
+import com.Blasphemeows.enemy.SlagHurler;
 import com.Blasphemeows.enemy.boss.BossEnemy;
 import com.Blasphemeows.enemy.boss.FallenAbbotBoss;
+import com.Blasphemeows.enemy.boss.RootwardenBoss;
+import com.Blasphemeows.enemy.RootNode;
+import com.Blasphemeows.world.RewardOrbPickup;
 import com.Blasphemeows.enemy.ai.ComboAction;
 import com.Blasphemeows.enemy.ai.EnemyActionStrategy;
 import com.Blasphemeows.enemy.ai.FlameBlastAction;
 import com.Blasphemeows.enemy.ai.LeapSlamAction;
+import com.Blasphemeows.enemy.ai.ProjectileAction;
+import com.Blasphemeows.enemy.ai.RootWaveAction;
+import com.Blasphemeows.enemy.ai.ZoneBarrageAction;
 import com.Blasphemeows.enemy.boss.BossObserver;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.enemy.ShieldBulwark;
@@ -61,6 +69,7 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.Animation;
+import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
@@ -154,8 +163,45 @@ public class GameScreen extends ScreenAdapter {
     // VFX: ledakan saat Meteor Drop mendarat {x tengah, y tanah, waktu}
     private final List<float[]> abbotImpacts = new ArrayList<float[]>();
     private boolean abbotWasLanding;
+    // Hadiah boss yang harus diambil pemain (Frost Heart Rootwarden)
+    private RewardOrbPickup rewardOrb;
+    // Root Node yang hancur: {x tengah, y tanah, umur}
+    private final java.util.List<float[]> rootNodeBursts = new java.util.ArrayList<float[]>();
+    // Mayat Rootwarden: animasi hancur, lalu tumpukan kayu tetap tergeletak
+    private boolean rootCorpseActive;
+    private float rootCorpseTime;
+    private float rootCorpseCenterX;
+    private float rootCorpseY;
+    private boolean rootCorpseFacingRight;
+    private boolean rootOrbPending;
+    /** Lama tiap frame animasi kematian Rootwarden (frame 0-5); frame 6 = tumpukan kayu akhir. */
+    private static final float[] ROOT_DEATH_TIMES = {0.30f, 0.30f, 0.25f, 0.25f, 0.30f, 0.30f};
+    /** Posisi Frost Heart di frame terakhir animasi (relatif tengah badan & tanah, piksel game). */
+    private static final float ROOT_HEART_DX = 9f;
+    private static final float ROOT_HEART_DY = 78f;
     private static final float VFX_PILLAR_SCALE = 0.8f;
     private static final float VFX_IMPACT_SCALE = 0.8f;
+
+    // Forge Brute (Lionhead Blacksmith): sel 247x172, tengah badan kolom 85, kaki baris 163
+    private static final float LION_SCALE = 0.7f;
+    private static final float LION_BODY_X = 85f;
+    private static final float LION_FEET_Y = 163f;
+    private static final int LION_WINDUP_FRAMES = 11;   // frame 0..10
+    // Slag Hurler (golem lava): sel 180x130, tengah badan kolom 75, kaki baris 125
+    private static final float SLAG_SCALE = 0.8f;
+    private static final float SLAG_BODY_X = 75f;
+    private static final float SLAG_FEET_Y = 125f;
+    // Rootwarden (golem kayu): sel 224x224, tengah badan kolom 112, kaki baris 213
+    private static final float ROOT_SCALE = 0.8f;
+    private static final float ROOT_BODY_X = 112f;
+    private static final float ROOT_FEET_Y = 213f;
+    private static final float ROOT_TAKE_BODY_X = 160f;   // sheet Take Root lebih lebar ke kiri untuk akar
+    // Ledakan lava saat bola lava kena tanah/pemain: {x tengah, y tengah, umur}
+    private final List<float[]> slagImpacts = new ArrayList<float[]>();
+    // Seismic Slam: sel 288x288, titik kaki & tengah badan di (150, 249)
+    private static final float SLAM_SCALE = 0.32f;
+    private static final float SLAM_ANCHOR_X = 150f;
+    private static final float SLAM_ANCHOR_Y = 249f;
     private String lastAnimKey = "";
 
     // World entities
@@ -463,6 +509,11 @@ public class GameScreen extends ScreenAdapter {
         bossBannerTimer = 0f;
         abbotCorpseActive = false;
         abbotImpacts.clear();
+        rewardOrb = null;
+        rootCorpseActive = false;
+        rootOrbPending = false;
+        rootNodeBursts.clear();
+        slagImpacts.clear();
         abbotWasLanding = false;
         activeWorldProjectiles.clear();
         activePlatforms.clear();
@@ -930,6 +981,9 @@ public class GameScreen extends ScreenAdapter {
             }
 
             if (!enemy.isAlive()) {
+                if (enemy instanceof RootNode) {
+                    rootNodeBursts.add(new float[] { enemy.getX() + enemy.getWidth() / 2f, enemy.getY(), 0f });
+                }
                 if (enemy.awardsReward()) {
                     int xpEarned = enemy.getXpReward();
                     player.getAttributes().addXP(xpEarned);
@@ -946,6 +1000,11 @@ public class GameScreen extends ScreenAdapter {
         if (!spawnedEnemyBuffer.isEmpty()) {
             activeEnemies.addAll(spawnedEnemyBuffer);
             spawnedEnemyBuffer.clear();
+        }
+
+        if (rewardOrb != null) {
+            rewardOrb.update(delta, player);
+            if (rewardOrb.isClaimed()) rewardOrb = null;
         }
 
         for (int i = activeWorldProjectiles.size() - 1; i >= 0; i--) {
@@ -969,6 +1028,10 @@ public class GameScreen extends ScreenAdapter {
             }
 
             if (!proj.isActive()) {
+                if (proj.getType() == Projectile.Type.MOLTEN_SLAG) {
+                    slagImpacts.add(new float[] { proj.getX() + proj.getWidth() / 2f,
+                            Math.max(proj.getY() + proj.getHeight() / 2f, activeGroundY + 16f), 0f });
+                }
                 activeWorldProjectiles.remove(i);
             }
         }
@@ -1106,6 +1169,31 @@ public class GameScreen extends ScreenAdapter {
             }
         }
 
+        // Petak es Rootwarden (Frost Bloom): pemain di atasnya melambat
+        if (activeBoss instanceof RootwardenBoss
+                && (debugRender || AssetManager.getInstance().getFrames("vfx_frostfield") == null)) {
+            for (float[] f : ((RootwardenBoss) activeBoss).getFrostFields()) {
+                shapeRenderer.setColor(0.55f, 0.85f, 1f, 1f);
+                shapeRenderer.rect(f[0], f[1], f[2], f[3]);
+                shapeRenderer.setColor(0.85f, 0.97f, 1f, 1f);
+                shapeRenderer.rect(f[0], f[1] + f[3] - 3f, f[2], 3f);
+            }
+        }
+        // Frost Heart yang menunggu diambil pemain
+        if (rewardOrb != null && !rewardOrb.isClaimed()
+                && AssetManager.getInstance().getFrames("root_heart") == null
+                && AssetManager.getInstance().getFrames("vfx_heart") == null) {
+            float ocx = rewardOrb.getX() + RewardOrbPickup.SIZE / 2f;
+            float ocy = rewardOrb.getY() + RewardOrbPickup.SIZE / 2f;
+            float glow = 1f + 0.15f * (float) Math.sin(rewardOrb.getAge() * 6f);
+            shapeRenderer.setColor(0.25f, 0.55f, 0.95f, 1f);
+            shapeRenderer.circle(ocx, ocy, 15f * glow);
+            shapeRenderer.setColor(0.55f, 0.85f, 1f, 1f);
+            shapeRenderer.circle(ocx, ocy, 10f);
+            shapeRenderer.setColor(Color.WHITE);
+            shapeRenderer.circle(ocx - 3f, ocy + 3f, 3f);
+        }
+
         // Dinding arena boss (muncul selama pertarungan)
         if (activeBoss != null && activeBoss.isArenaLocked()) {
             float wallX = activeBoss.getArenaLeftX() - 14f;
@@ -1148,13 +1236,28 @@ public class GameScreen extends ScreenAdapter {
             boolean hasAbbotSprite = enemy instanceof FallenAbbotBoss
                     && AssetManager.getInstance().getAnimation("abbot_idle") != null;
 
-            if (!hasMonkSprite && !hasNinjaSprite && !hasHarpySprite && !hasAbbotSprite) {
+            boolean hasLionSprite = enemy instanceof ForgeBrute
+                    && AssetManager.getInstance().getAnimation("lion_idle") != null;
+            boolean hasSlagSprite = enemy instanceof SlagHurler
+                    && AssetManager.getInstance().getAnimation("slag_idle") != null;
+            boolean hasRootSprite = (enemy instanceof RootwardenBoss
+                    && AssetManager.getInstance().getAnimation("root_idle") != null)
+                    || (enemy instanceof RootNode && AssetManager.getInstance().getFrames("vfx_rootnode") != null);
+
+            if (!hasMonkSprite && !hasNinjaSprite && !hasHarpySprite && !hasAbbotSprite
+                    && !hasLionSprite && !hasSlagSprite && !hasRootSprite) {
                 if (enemy.isFrozen()) {
                     shapeRenderer.setColor(Color.SKY);
                 } else if (enemy.isStunnedOrFrozen()) {
                     shapeRenderer.setColor(Color.YELLOW);
                 } else if (enemy instanceof BossEnemy && ((BossEnemy) enemy).isInvulnerable()) {
                     shapeRenderer.setColor(Color.LIGHT_GRAY);
+                } else if (enemy instanceof RootwardenBoss && ((RootwardenBoss) enemy).isRootedOrRooting()) {
+                    shapeRenderer.setColor(Color.FOREST);       // tertanam: pertahanan naik
+                } else if (enemy instanceof RootwardenBoss && ((RootwardenBoss) enemy).isVulnerable()) {
+                    shapeRenderer.setColor(Color.ORANGE);       // tercabut paksa: rentan
+                } else if (enemy instanceof RootNode) {
+                    shapeRenderer.setColor(Color.BROWN);
                 } else if (enemy.isTelegraphingAttack()) {
                     shapeRenderer.setColor(Color.RED);
                 } else if (enemy instanceof BossEnemy) {
@@ -1192,12 +1295,15 @@ public class GameScreen extends ScreenAdapter {
         }
         for (Enemy enemy : activeEnemies) {
             Hitbox ehb = enemy.getCurrentAttackHitbox();
+            boolean rootVfx = enemy instanceof RootwardenBoss && !debugRender && rootwardenHasVfx((RootwardenBoss) enemy);
+            if (rootVfx && RootwardenBoss.BRAMBLE_GRAB.equals(enemy.getStateName())) ehb = null; // digambar sebagai jerat akar
             if (ehb != null && !ehb.isFinished()) {
                 shapeRenderer.setColor(ehb.getDebugColor());
                 shapeRenderer.rect(ehb.getX(), ehb.getY(), ehb.getWidth(), ehb.getHeight());
             }
             // Hitbox tambahan yang aktif bersamaan (mis. pilar boss)
-            boolean pillarSprite = AssetManager.getInstance().getFrames("vfx_pillar") != null;
+            boolean pillarSprite = (enemy instanceof FallenAbbotBoss
+                    && AssetManager.getInstance().getFrames("vfx_pillar") != null) || rootVfx;
             for (Hitbox extra : enemy.getExtraAttackHitboxes()) {
                 if (!extra.isFinished() && (!pillarSprite || debugRender)) {
                     shapeRenderer.setColor(extra.getDebugColor());
@@ -1545,12 +1651,303 @@ public class GameScreen extends ScreenAdapter {
         batch.setColor(Color.WHITE);
     }
 
+    /** Menggambar sprite bertumpu di titik (bodyX, feetY) dalam sel, ditempel ke tengah-bawah hurtbox musuh. */
+    private void drawAnchored(TextureRegion frame, Enemy enemy, float scale, float bodyX, float feetY, boolean faceRight) {
+        float w = frame.getRegionWidth() * scale;
+        float h = frame.getRegionHeight() * scale;
+        float ox = bodyX * scale;
+        float oy = (frame.getRegionHeight() - feetY) * scale;
+        float ax = enemy.getX() + enemy.getWidth() / 2f;
+        batch.draw(frame, ax - ox, enemy.getY() - oy, ox, oy, w, h, faceRight ? 1f : -1f, 1f, 0f);
+    }
+
+    private boolean movedSinceLastFrame(Enemy enemy) {
+        Float prev = enemyPrevXMap.get(enemy);
+        enemyPrevXMap.put(enemy, enemy.getX());
+        return prev != null && Math.abs(enemy.getX() - prev) > 0.3f;
+    }
+
+    /** Forge Brute: frame serangan mengikuti fase hitbox, jadi gada menyentuh tanah tepat saat damage aktif. */
+    private void drawLionSprite(ForgeBrute brute, float delta) {
+        AssetManager am = AssetManager.getInstance();
+        if (am.getAnimation("lion_idle") == null) return;
+        boolean moving = movedSinceLastFrame(brute);
+        Hitbox hb = brute.getCurrentAttackHitbox();
+        boolean attacking = brute.isSmashing() && hb != null && am.getFrames("lion_attack") != null;
+        String key = attacking ? "lion_attack" : (moving && am.getAnimation("lion_walk") != null ? "lion_walk" : "lion_idle");
+        float t = advanceEnemyAnim(brute, key, delta);
+        TextureRegion frame;
+        if (attacking) {
+            TextureRegion[] atk = am.getFrames("lion_attack");
+            int idx;
+            if (hb.getCurrentPhase() == Hitbox.Phase.STARTUP) {
+                idx = Math.min(LION_WINDUP_FRAMES - 1, (int) (hb.getPhaseProgress() * LION_WINDUP_FRAMES));
+            } else {
+                float after = hb.getCurrentPhase() == Hitbox.Phase.ACTIVE
+                        ? hb.getPhaseProgress() * ForgeBrute.ACTIVE_TIME
+                        : ForgeBrute.ACTIVE_TIME + hb.getPhaseProgress() * ForgeBrute.RECOVER_TIME;
+                float p = after / (ForgeBrute.ACTIVE_TIME + ForgeBrute.RECOVER_TIME);
+                int rest = atk.length - LION_WINDUP_FRAMES;
+                idx = LION_WINDUP_FRAMES + Math.min(rest - 1, (int) (p * rest));
+            }
+            frame = atk[idx];
+        } else {
+            frame = am.getAnimation(key).getKeyFrame(t, true);
+        }
+        tintForStatus(brute);
+        drawAnchored(frame, brute, LION_SCALE, LION_BODY_X, LION_FEET_Y, brute.isFacingRight());
+        batch.setColor(Color.WHITE);
+    }
+
+    /**
+     * Rootwarden: sheet idle + walk. Keadaan lain sementara ditandai lewat kode:
+     *  - berjalan        : root_walk
+     *  - ancang-ancang   : kedip merah
+     *  - tertanam        : hijau gelap, napas melambat
+     *  - rentan (tercabut): kedip oranye
+     *  - intro / ganti fase (kebal): kedip abu-abu
+     */
+    private void drawRootwardenSprite(RootwardenBoss boss, float delta) {
+        AssetManager am = AssetManager.getInstance();
+        Animation<TextureRegion> idle = am.getAnimation("root_idle");
+        if (idle == null) return;
+        boolean moving = movedSinceLastFrame(boss);
+        boolean rooted = boss.isRootedOrRooting();
+        String state = boss.getStateName();
+        EnemyActionStrategy action = boss.getCurrentAction();
+        Hitbox hb = boss.getCurrentAttackHitbox();
+        TextureRegion[] take = am.getFrames("root_take");
+        String rootKey = null;
+        if (take != null && take.length >= 7) {
+            if (RootwardenBoss.STATE_TAKING_ROOT.equals(state)) rootKey = "root_take";
+            else if (boss.isRooted()) rootKey = "root_rooted";
+            else if (boss.isVulnerable()) rootKey = "root_uproot";
+        }
+        TextureRegion lash = null;
+        if (rootKey == null) {
+            lash = pickRootFrostFrame(am, state, action);
+            if (lash == null) lash = pickRootSlamFrame(am, state, action, hb);
+            if (lash == null) lash = pickRootLashFrame(am, state, action, hb);
+        }
+
+        Animation<TextureRegion> walk = am.getAnimation("root_walk");
+        boolean walking = rootKey == null && lash == null && moving && !rooted && walk != null;
+        String key = rootKey != null ? rootKey : (lash != null ? "root_lash" : (walking ? "root_walk" : "root_idle"));
+        float t = advanceEnemyAnim(boss, key, delta);
+        TextureRegion frame;
+        boolean stagger = false;
+        boolean fromTake = false;   // sheet Take Root memakai titik badan berbeda (kolom 160)
+        if ("root_take".equals(key)) {
+            fromTake = true;
+            // berlutut lalu akar menembus tanah, selama state Taking Root
+            frame = take[Math.min(6, (int) (t / RootwardenBoss.TAKE_ROOT_TIME * 7f))];
+        } else if ("root_rooted".equals(key)) {
+            fromTake = true;
+            frame = take[6];                                    // tetap tertanam
+        } else if ("root_uproot".equals(key)) {
+            // akar tercabut cepat (Take Root dibalik) -> berlutut pusing -> 0,25 dtk terakhir berdiri lagi (idle)
+            TextureRegion[] stag = am.getFrames("root_stagger");
+            if (t < 0.49f || stag == null) {
+                fromTake = true;
+                frame = take[Math.max(0, 6 - (int) (t / 0.07f))];
+            } else if (boss.getVulnerableTimeLeft() > 0.25f) {
+                frame = stag[0];
+                stagger = true;
+            } else {
+                frame = idle.getKeyFrame(0f);
+                rootKey = null;
+            }
+        } else {
+            frame = lash != null ? lash : (walking ? walk : idle).getKeyFrame(t, true);
+        }
+
+        float pulse = 0.5f + 0.5f * MathUtils.sin(t * 14f);
+        if (boss.isFrozen()) {
+            batch.setColor(Color.SKY);
+        } else if (boss.isVulnerable()) {
+            batch.setColor(1f, 0.6f + 0.25f * pulse, 0.35f + 0.25f * pulse, 1f);
+        } else if (rooted) {
+            batch.setColor(0.65f, 0.9f, 0.65f, 1f);
+        } else if (boss.isInvulnerable()) {
+            float g = 0.7f + 0.3f * pulse;
+            batch.setColor(g, g, g, 1f);
+        } else if (boss.isStunnedOrFrozen()) {
+            batch.setColor(Color.YELLOW);
+        } else if (boss.isTelegraphingAttack()) {
+            batch.setColor(1f, 0.55f + 0.45f * pulse, 0.55f + 0.45f * pulse, 1f);
+        } else {
+            batch.setColor(Color.WHITE);
+        }
+
+        // Langkah berat: badan naik-turun dua kali per siklus langkah
+        // Ayunan badan hanya dipakai bila sheet walk tidak ada
+        float bob = (moving && !rooted && !walking && lash == null && rootKey == null) ? Math.abs(MathUtils.sin(t * 6f)) * 4f : 0f;
+        float w = frame.getRegionWidth() * ROOT_SCALE;
+        float h = frame.getRegionHeight() * ROOT_SCALE;
+        float ox = (fromTake ? ROOT_TAKE_BODY_X : ROOT_BODY_X) * ROOT_SCALE;
+        float oy = (frame.getRegionHeight() - ROOT_FEET_Y) * ROOT_SCALE;
+        float ax = boss.getX() + boss.getWidth() / 2f;
+        // Saat pusing: napas berat yang lambat (badan sedikit turun-naik & mengembang), plus
+        // sesekali kepala "tersentak" kecil seperti mencoba sadar. Tidak bergoyang ke samping.
+        float scaleY = 1f;
+        if (stagger) {
+            float breath = 0.5f + 0.5f * MathUtils.sin(t * 2.4f);       // ~2,6 dtk per tarikan napas
+            bob -= breath * 1.5f;
+            scaleY = 1f - 0.02f * breath;
+            float jolt = (t % 1.7f) < 0.12f ? 1f : 0f;                    // sentakan singkat tiap 1,7 dtk
+            bob += jolt * 1.5f;
+        }
+        batch.draw(frame, ax - ox, boss.getY() - oy + bob, ox, oy, w, h,
+                boss.isFacingRight() ? 1f : -1f, scaleY, 0f);
+        batch.setColor(Color.WHITE);
+    }
+
+    /**
+     * Frost Cast dipakai oleh Frost Shot, Frost Bloom, dan Glacial Cataclysm.
+     * Selama ancang-ancang Frost Heart makin terang (frame 0-5), ledakan es (frame 6) tepat saat bola es
+     * ditembakkan / tanah membeku / bola es mulai jatuh, lalu serpihan (7) dan kembali berdiri (8-9).
+     */
+    private TextureRegion pickRootFrostFrame(AssetManager am, String state, EnemyActionStrategy action) {
+        TextureRegion[] f = am.getFrames("root_frost");
+        if (f == null || f.length < 10) return null;
+        float elapsed, windup, after;
+        if (RootwardenBoss.FROST_SHOT.equals(state) && action instanceof ProjectileAction) {
+            ProjectileAction a = (ProjectileAction) action;
+            if (!a.hasFired()) return f[Math.min(5, (int) (a.getPhaseProgress() * 6f))];
+            float p = a.getPhaseProgress();
+            return f[p < 0.3f ? 6 : (p < 0.6f ? 7 : (p < 0.8f ? 8 : 9))];
+        } else if (RootwardenBoss.FROST_BLOOM.equals(state) && action instanceof RootwardenBoss.FrostBloomAction) {
+            elapsed = ((RootwardenBoss.FrostBloomAction) action).getElapsed();
+            windup = RootwardenBoss.FrostBloomAction.WINDUP;
+        } else if (RootwardenBoss.GLACIAL_CATACLYSM.equals(state) && action instanceof ZoneBarrageAction) {
+            ZoneBarrageAction a = (ZoneBarrageAction) action;
+            elapsed = a.getElapsed();
+            windup = a.getWindup();
+        } else {
+            return null;
+        }
+        if (elapsed < windup) return f[Math.min(5, (int) (elapsed / Math.max(0.01f, windup) * 6f))];
+        after = elapsed - windup;
+        return f[after < 0.12f ? 6 : (after < 0.24f ? 7 : (after < 0.36f ? 8 : 9))];
+    }
+
+    /**
+     * Ground Slam dipakai oleh: sabetan ke-3 Root Lash, Thorn Line, dan Falling Canopy.
+     * Ancang-ancang (angkat kepalan) mengikuti STARTUP / waktu windup, benturan tepat saat damage
+     * atau duri pertama muncul, lalu kepalan ditahan di tanah selama duri/ranting masih bermunculan.
+     */
+    private TextureRegion pickRootSlamFrame(AssetManager am, String state, EnemyActionStrategy action, Hitbox hb) {
+        TextureRegion[] f = am.getFrames("root_slam");
+        if (f == null || f.length < 12) return null;
+        if (RootwardenBoss.ROOT_LASH.equals(state)) {
+            if (!(action instanceof ComboAction) || ((ComboAction) action).getStepIndex() < 2 || hb == null) return null;
+            float p = hb.getPhaseProgress();
+            switch (hb.getCurrentPhase()) {
+                case STARTUP:
+                    return f[rootSlamWindupIndex(p)];
+                case ACTIVE:
+                    return f[p < 0.5f ? 5 : 6];
+                default:
+                    return f[7 + Math.min(4, (int) (p * 5))];
+            }
+        }
+        float elapsed, windup, span;
+        if (RootwardenBoss.THORN_LINE.equals(state) && action instanceof RootWaveAction) {
+            RootWaveAction a = (RootWaveAction) action;
+            elapsed = a.getElapsed(); windup = a.getWindup(); span = a.getSpawnSpan();
+        } else if (RootwardenBoss.FALLING_CANOPY.equals(state) && action instanceof ZoneBarrageAction) {
+            ZoneBarrageAction a = (ZoneBarrageAction) action;
+            elapsed = a.getElapsed(); windup = a.getWindup(); span = a.getSpawnSpan();
+        } else {
+            return null;
+        }
+        if (elapsed < windup) return f[rootSlamWindupIndex(elapsed / Math.max(0.01f, windup))];
+        float t = elapsed - windup;
+        if (t < 0.08f) return f[5];
+        t -= 0.08f;
+        float hold = Math.max(0.36f, span);              // kepalan tetap di tanah selama duri muncul
+        if (t < hold) return f[6 + Math.min(2, (int) (t / 0.12f))];
+        return f[9 + Math.min(2, (int) ((t - hold) / 0.12f))];
+    }
+
+    /** 0..80% ancang-ancang: angkat kepalan (frame 0-3), 20% terakhir: menghantam turun (frame 4). */
+    private static int rootSlamWindupIndex(float p) {
+        return p < 0.8f ? Math.min(3, (int) (p / 0.8f * 4f)) : 4;
+    }
+
+    /**
+     * Root Lash: sabetan ke-1 dan ke-3 memakai ayunan A (frame 0-5), sabetan ke-2 ayunan B (6-11).
+     * Ancang-ancang = STARTUP, sabetan = ACTIVE, pulih = RECOVERY, jadi efek sabetan muncul tepat saat damage aktif.
+     * Ke-3 (hantaman) sementara memakai ayunan A sampai sheet Ground Slam ada.
+     */
+    private TextureRegion pickRootLashFrame(AssetManager am, String state, EnemyActionStrategy action, Hitbox hb) {
+        TextureRegion[] f = am.getFrames("root_lash");
+        if (f == null || f.length < 12 || !RootwardenBoss.ROOT_LASH.equals(state)) return null;
+        if (!(action instanceof ComboAction) || hb == null) return null;
+        int step = ((ComboAction) action).getStepIndex();
+        if (step >= 2 && am.getFrames("root_slam") != null) return null;   // sabetan ke-3 = Ground Slam
+        int base = step == 1 ? 6 : 0;
+        float p = hb.getPhaseProgress();
+        int idx;
+        switch (hb.getCurrentPhase()) {
+            case STARTUP:
+                idx = base == 0 ? Math.min(2, (int) (p * 3)) : 6 + Math.min(1, (int) (p * 2));
+                break;
+            case ACTIVE:
+                idx = base + (base == 0 ? 3 : 2) + Math.min(1, (int) (p * 2));
+                break;
+            default:
+                idx = base == 0 ? 5 : 10 + Math.min(1, (int) (p * 2));
+                break;
+        }
+        return f[idx];
+    }
+
+    /** Slag Hurler: ancang-ancang (frame 0-1), muntah lava (2-3), bangkit (4). */
+    private void drawSlagSprite(SlagHurler slag, float delta) {
+        AssetManager am = AssetManager.getInstance();
+        if (am.getAnimation("slag_idle") == null) return;
+        boolean moving = movedSinceLastFrame(slag);
+        boolean attacking = slag.isHurling() && am.getFrames("slag_attack") != null;
+        String key = attacking ? "slag_attack" : (moving && am.getAnimation("slag_walk") != null ? "slag_walk" : "slag_idle");
+        float t = advanceEnemyAnim(slag, key, delta);
+        TextureRegion frame;
+        if (attacking) {
+            float p = slag.getAttackProgress();
+            int idx = !slag.hasFired() ? (p < 0.5f ? 0 : 1) : (p < 0.35f ? 2 : (p < 0.7f ? 3 : 4));
+            frame = am.getFrames("slag_attack")[idx];
+        } else {
+            frame = am.getAnimation(key).getKeyFrame(t, true);
+        }
+        tintForStatus(slag);
+        drawAnchored(frame, slag, SLAG_SCALE, SLAG_BODY_X, SLAG_FEET_Y, slag.isFacingRight());
+        batch.setColor(Color.WHITE);
+    }
+
+    /** Ledakan bola lava (8 frame x 0.06 dtk). */
+    private void drawSlagImpacts(float delta) {
+        TextureRegion[] frames = AssetManager.getInstance().getFrames("slag_impact");
+        for (int i = slagImpacts.size() - 1; i >= 0; i--) {
+            float[] fx = slagImpacts.get(i);
+            fx[2] += delta;
+            int idx = (int) (fx[2] / 0.06f);
+            if (frames == null || idx >= frames.length) {
+                slagImpacts.remove(i);
+                continue;
+            }
+            float w = frames[idx].getRegionWidth() * 0.9f;
+            float h = frames[idx].getRegionHeight() * 0.9f;
+            batch.draw(frames[idx], fx[0] - w / 2f, fx[1] - h / 2f, w, h);
+        }
+    }
+
     /** Pilar api (frame dari fase hitbox pilar) dan ledakan pendaratan. */
     private void drawBossVfx(float delta) {
         AssetManager am = AssetManager.getInstance();
         TextureRegion[] pillar = am.getFrames("vfx_pillar");
         if (pillar != null) {
             for (Enemy enemy : activeEnemies) {
+                if (!(enemy instanceof FallenAbbotBoss)) continue; // sprite pilar api hanya milik Fallen Abbot
                 for (Hitbox hb : enemy.getExtraAttackHitboxes()) {
                     if (hb.isFinished()) continue;
                     float p = hb.getPhaseProgress();
@@ -1583,6 +1980,219 @@ public class GameScreen extends ScreenAdapter {
             float h = f.getRegionHeight() * VFX_IMPACT_SCALE;
             batch.draw(f, fx[0] - w / 2f, fx[1] - 4f * VFX_IMPACT_SCALE, w, h);
         }
+    }
+
+    /** True bila sheet VFX serangan Rootwarden sudah ada (kotak hitbox tidak perlu digambar). */
+    private boolean rootwardenHasVfx(RootwardenBoss boss) {
+        AssetManager am = AssetManager.getInstance();
+        String st = boss.getStateName();
+        if (RootwardenBoss.THORN_LINE.equals(st) || RootwardenBoss.STATE_ROOTED.equals(st)) return am.getFrames("vfx_thorn") != null;
+        if (RootwardenBoss.FALLING_CANOPY.equals(st)) return am.getFrames("vfx_log") != null;
+        if (RootwardenBoss.GLACIAL_CATACLYSM.equals(st)) return am.getFrames("vfx_cata") != null;
+        if (RootwardenBoss.BRAMBLE_GRAB.equals(st)) return am.getFrames("vfx_bramble") != null;
+        return false;
+    }
+
+    /** Pilih frame dari fase hitbox: peringatan (STARTUP) -> serangan (ACTIVE) -> hilang (RECOVERY). */
+    private static int vfxPhaseFrame(Hitbox hb, int startupFrames, int activeFrom, int activeFrames, int recoverFrom, int recoverFrames) {
+        float p = hb.getPhaseProgress();
+        switch (hb.getCurrentPhase()) {
+            case STARTUP: return Math.min(startupFrames - 1, (int) (p * startupFrames));
+            case ACTIVE:  return activeFrom + Math.min(activeFrames - 1, (int) (p * activeFrames));
+            default:      return recoverFrom + Math.min(recoverFrames - 1, (int) (p * recoverFrames));
+        }
+    }
+
+    /** Gambar satu frame VFX dengan titik jangkar (ax, ay) di sel, ditaruh di (x, y) dunia. */
+    private void drawVfxAnchored(TextureRegion f, float x, float y, float ax, float ay, float scale) {
+        float w = f.getRegionWidth() * scale;
+        float h = f.getRegionHeight() * scale;
+        batch.draw(f, x - ax * scale, y - (f.getRegionHeight() - ay) * scale, w, h);
+    }
+
+    /**
+     * VFX serangan Rootwarden: duri akar (Thorn Line & saat tertanam), ranting jatuh (Falling Canopy),
+     * bola es raksasa (Glacial Cataclysm), jerat akar (Bramble Grab), petak es, dan Root Node yang hancur.
+     * Frame selalu dipilih dari fase hitbox, jadi gambar = kapan damage benar-benar terjadi.
+     */
+    private void drawRootwardenVfx(float delta) {
+        AssetManager am = AssetManager.getInstance();
+        batch.setColor(Color.WHITE);
+        if (activeBoss instanceof RootwardenBoss) {
+            RootwardenBoss boss = (RootwardenBoss) activeBoss;
+            String st = boss.getStateName();
+
+            // Petak es: menyebar -> berkilau -> retak -> mencair
+            TextureRegion[] ff = am.getFrames("vfx_frostfield");
+            if (ff != null) {
+                for (float[] f : boss.getFrostFields()) {
+                    float left = f[4];
+                    float age = RootwardenBoss.FROST_FIELD_TIME - left;
+                    int idx = age < 0.12f ? 0 : age < 0.25f ? 1 : left < 0.25f ? 5 : left < 0.6f ? 4
+                            : (((int) (age / 0.4f)) % 2 == 0 ? 2 : 3);
+                    float scale = f[2] / 180f;
+                    drawVfxAnchored(ff[idx], f[0] + f[2] / 2f, f[1], 90f, 121f, scale);
+                }
+            }
+
+            TextureRegion[] thorn = am.getFrames("vfx_thorn");
+            TextureRegion[] log = am.getFrames("vfx_log");
+            TextureRegion[] cata = am.getFrames("vfx_cata");
+            boolean spikes = RootwardenBoss.THORN_LINE.equals(st) || RootwardenBoss.STATE_ROOTED.equals(st);
+            for (Hitbox hb : boss.getExtraAttackHitboxes()) {
+                if (hb.isFinished()) continue;
+                float cx = hb.getX() + hb.getWidth() / 2f;
+                if (spikes && thorn != null) {
+                    // retak tanah = peringatan, duri menembus = damage, duri hancur = selesai
+                    int idx = vfxPhaseFrame(hb, 2, 2, 4, 6, 2);
+                    drawVfxAnchored(thorn[idx], cx, hb.getY(), 66f, 156f, hb.getHeight() * 1.15f / 150f);
+                } else if (RootwardenBoss.FALLING_CANOPY.equals(st) && log != null) {
+                    drawFallingLog(hb, log, cx);
+                } else if (RootwardenBoss.GLACIAL_CATACLYSM.equals(st) && cata != null) {
+                    // lingkaran es = peringatan, bola es pecah = damage, kabut = selesai
+                    int idx = vfxPhaseFrame(hb, 5, 5, 1, 6, 2);
+                    drawVfxAnchored(cata[idx], cx, hb.getY(), 82.5f, 487f, 0.55f);
+                }
+            }
+
+            // Jerat akar di kaki pemain
+            TextureRegion[] br = am.getFrames("vfx_bramble");
+            Hitbox snare = boss.getCurrentAttackHitbox();
+            if (br != null && snare != null && !snare.isFinished() && RootwardenBoss.BRAMBLE_GRAB.equals(st)) {
+                float p = snare.getPhaseProgress();
+                int idx;
+                switch (snare.getCurrentPhase()) {
+                    case STARTUP: idx = p < 0.5f ? 0 : 1; break;          // lingkaran hijau = peringatan
+                    case ACTIVE:  idx = p < 0.4f ? 2 : 3; break;          // akar menyembur & melilit
+                    default:      idx = p < 0.45f ? 4 : (p < 0.75f ? 6 : 7); break; // terlilit -> layu
+                }
+                drawVfxAnchored(br[idx], snare.getX() + snare.getWidth() / 2f, snare.getY(), 38f, 138.6f, 0.65f);
+            }
+        }
+
+        // Root Node yang hancur
+        TextureRegion[] node = am.getFrames("vfx_rootnode");
+        for (int i = rootNodeBursts.size() - 1; i >= 0; i--) {
+            float[] b = rootNodeBursts.get(i);
+            b[2] += delta;
+            int idx = 4 + (int) (b[2] / 0.1f);
+            if (node == null || idx > 7) {
+                rootNodeBursts.remove(i);
+                continue;
+            }
+            drawVfxAnchored(node[idx], b[0], b[1], 39f, 101f, 0.5f);
+        }
+    }
+
+    /**
+     * Falling Canopy: bayangan di tanah membesar (peringatan), lalu batang kayu jatuh dari atas layar
+     * dengan percepatan seperti gravitasi dan sedikit berputar, mendarat tepat saat hitbox aktif
+     * (benturan = damage), kemudian debu dan batang tergeletak.
+     */
+    private static final float LOG_SCALE = 0.8f;
+    private static final float LOG_FALL_START = 0.35f;   // bagian akhir telegraph (65%) dipakai untuk jatuh
+
+    private void drawFallingLog(Hitbox hb, TextureRegion[] impact, float cx) {
+        AssetManager am = AssetManager.getInstance();
+        TextureRegion[] shadow = am.getFrames("vfx_logshadow");
+        TextureRegion[] fall = am.getFrames("vfx_logfall");
+        float ground = hb.getY();
+        if (hb.getCurrentPhase() != Hitbox.Phase.STARTUP || shadow == null || fall == null) {
+            if (hb.getCurrentPhase() == Hitbox.Phase.STARTUP) {   // cadangan: sheet lama
+                drawVfxAnchored(impact[vfxPhaseFrame(hb, 5, 5, 1, 6, 2)], cx, ground, 45.5f, 167f, LOG_SCALE);
+                return;
+            }
+            int idx = vfxPhaseFrame(hb, 5, 5, 1, 6, 2);
+            drawVfxAnchored(impact[idx], cx, ground, 45.5f, 167f, LOG_SCALE);
+            return;
+        }
+        float p = hb.getPhaseProgress();
+        // bayangan makin besar & gelap
+        drawVfxAnchored(shadow[Math.min(4, (int) (p * 5f))], cx, ground, 45.5f, 12f, LOG_SCALE);
+        if (p < LOG_FALL_START) return;
+        float tau = (p - LOG_FALL_START) / (1f - LOG_FALL_START);           // 0..1
+        TextureRegion r = fall[0];
+        float w = r.getRegionWidth() * LOG_SCALE;
+        float h = r.getRegionHeight() * LOG_SCALE;
+        float top = worldCamera.position.y + worldCamera.viewportHeight * worldCamera.zoom / 2f + h;
+        float landCy = ground + h / 2f;
+        float cy = top - (top - landCy) * tau * tau;                           // jatuh makin cepat
+        float angle = -28f * (1f - tau);                                        // berputar pelan ke posisi akhir
+        batch.draw(r, cx - w / 2f, cy - h / 2f, w / 2f, h / 2f, w, h, 1f, 1f, angle);
+    }
+
+    /** Root Node: bonggol akar yang berdenyut hijau (frame 0-3 bolak-balik). */
+    private void drawRootNodeSprite(RootNode node, float delta) {
+        TextureRegion[] f = AssetManager.getInstance().getFrames("vfx_rootnode");
+        if (f == null) return;
+        float t = advanceEnemyAnim(node, "root_node", delta);
+        int k = (int) (t / 0.15f) % 6;               // 0 1 2 3 2 1
+        int idx = k <= 3 ? k : 6 - k;
+        batch.setColor(node.isStunnedOrFrozen() ? Color.YELLOW : Color.WHITE);
+        drawVfxAnchored(f[idx], node.getX() + node.getWidth() / 2f, node.getY(), 39f, 101f, 0.5f);
+        batch.setColor(Color.WHITE);
+    }
+
+    /** Frost Heart muncul sebagai hadiah; region baru selesai setelah orb diambil pemain. */
+    private void spawnFrostHeart(float centerX, float startY, float groundY) {
+        rewardOrb = new RewardOrbPickup("Frost Heart", centerX, startY, groundY);
+        rewardOrb.setListener(new RewardOrbPickup.ClaimListener() {
+            @Override
+            public void onClaimed(RewardOrbPickup orb) {
+                grantRegionReward("You claimed the Frost Heart!");
+            }
+        });
+    }
+
+    /**
+     * Kematian Rootwarden: berlutut -> retak -> hancur jadi tumpukan kayu -> Frost Heart keluar.
+     * Di akhir animasi orb di gambar diganti RewardOrbPickup sungguhan di posisi yang sama,
+     * dan tumpukan kayu kering tetap tergeletak.
+     */
+    private void drawRootCorpse(float delta) {
+        if (!rootCorpseActive) return;
+        TextureRegion[] f = AssetManager.getInstance().getFrames("root_death");
+        if (f == null || f.length < 7) {
+            rootCorpseActive = false;
+            return;
+        }
+        rootCorpseTime += delta;
+        int idx = 0;
+        float acc = 0f;
+        while (idx < ROOT_DEATH_TIMES.length && rootCorpseTime >= acc + ROOT_DEATH_TIMES[idx]) {
+            acc += ROOT_DEATH_TIMES[idx];
+            idx++;
+        }
+        float dir = rootCorpseFacingRight ? 1f : -1f;
+        if (idx >= ROOT_DEATH_TIMES.length && rootOrbPending) {
+            rootOrbPending = false;
+            float hx = rootCorpseCenterX + dir * ROOT_HEART_DX;
+            spawnFrostHeart(hx, rootCorpseY + ROOT_HEART_DY - RewardOrbPickup.SIZE / 2f, rootCorpseY);
+        }
+        TextureRegion frame = f[Math.min(6, idx)];
+        float w = frame.getRegionWidth() * ROOT_SCALE;
+        float h = frame.getRegionHeight() * ROOT_SCALE;
+        float ox = ROOT_BODY_X * ROOT_SCALE;
+        float oy = (frame.getRegionHeight() - ROOT_FEET_Y) * ROOT_SCALE;
+        batch.setColor(Color.WHITE);
+        batch.draw(frame, rootCorpseCenterX - ox, rootCorpseY - oy, ox, oy, w, h, dir, 1f, 0f);
+    }
+
+    /** Sprite Frost Heart yang melayang (kalau sheet-nya ada; kalau tidak, lingkaran di shape pass). */
+    private void drawRewardOrbSprite() {
+        if (rewardOrb == null || rewardOrb.isClaimed()) return;
+        TextureRegion[] vh = AssetManager.getInstance().getFrames("vfx_heart");
+        TextureRegion[] f = vh != null ? vh : AssetManager.getInstance().getFrames("root_heart");
+        if (f == null || f.length == 0) return;
+        TextureRegion r = f[(int) (rewardOrb.getAge() / 0.12f) % f.length];
+        float base = vh != null ? 0.5f : ROOT_SCALE;
+        float pulse = 1f + 0.06f * MathUtils.sin(rewardOrb.getAge() * 6f);
+        float w = r.getRegionWidth() * base * pulse;
+        float h = r.getRegionHeight() * base * pulse;
+        float cx = rewardOrb.getX() + RewardOrbPickup.SIZE / 2f;
+        float cy = rewardOrb.getY() + RewardOrbPickup.SIZE / 2f;
+        batch.setColor(Color.WHITE);
+        batch.draw(r, cx - w / 2f, cy - h / 2f, w, h);
     }
 
     /** Animasi kematian Fallen Abbot: kena -> terpental -> berlutut -> roboh, lalu memudar. */
@@ -1738,11 +2348,23 @@ public class GameScreen extends ScreenAdapter {
                 drawHarpySprite((DivingHarpy) enemy, delta);
             } else if (enemy instanceof FallenAbbotBoss) {
                 drawAbbotSprite((FallenAbbotBoss) enemy, delta);
+            } else if (enemy instanceof ForgeBrute) {
+                drawLionSprite((ForgeBrute) enemy, delta);
+            } else if (enemy instanceof SlagHurler) {
+                drawSlagSprite((SlagHurler) enemy, delta);
+            } else if (enemy instanceof RootwardenBoss) {
+                drawRootwardenSprite((RootwardenBoss) enemy, delta);
+            } else if (enemy instanceof RootNode) {
+                drawRootNodeSprite((RootNode) enemy, delta);
             }
         }
 
         drawAbbotCorpse(delta);
+        drawRootCorpse(delta);
+        drawRootwardenVfx(delta);
+        drawRewardOrbSprite();
         drawBossVfx(delta);
+        drawSlagImpacts(delta);
 
         // Sprite proyektil (shuriken)
         for (Projectile proj : activeWorldProjectiles) {
@@ -1773,6 +2395,8 @@ public class GameScreen extends ScreenAdapter {
             animKey = baseAttackKey + "#" + sequence;
         } else if (state instanceof DashState) {
             animKey = "Meong_Dash";
+        } else if (state instanceof SeismicSlamState && AssetManager.getInstance().getAnimation("Meong_Slam") != null) {
+            animKey = "Meong_Slam";
         } else if (state instanceof JumpState || state instanceof SeismicSlamState) {
             animKey = player.getVelocityY() > -60f ? "Meong_MauLompat" : "Meong_Lompat";
         } else if (state instanceof MoveState) {
@@ -1794,7 +2418,13 @@ public class GameScreen extends ScreenAdapter {
 
         if (animation != null) {
             TextureRegion frame = animation.getKeyFrame(playerAnimTime);
-            if (player.isInvincible()) {
+            // Seismic Slam: frame dipilih dari fase slam (naik / menukik / impact / recovery)
+            boolean isSlamAnim = lookupKey.equals("Meong_Slam") && state instanceof SeismicSlamState;
+            if (isSlamAnim) {
+                TextureRegion[] slamFrames = AssetManager.getInstance().getFrames("Meong_Slam");
+                frame = slamFrames[Math.min(((SeismicSlamState) state).getSlamFrame(), slamFrames.length - 1)];
+            }
+            if (player.isInvincible() && !isSlamAnim) {
                 batch.setColor(Color.CYAN);
             } else if (state instanceof RootedState) {
                 batch.setColor(Color.BROWN);
@@ -1813,7 +2443,14 @@ public class GameScreen extends ScreenAdapter {
             float xOffset;
             float drawY;
 
-            if (isJumpAnimation) {
+            if (isSlamAnim) {
+                // Skala seragam; titik kaki/badan (SLAM_ANCHOR) ditempel ke tengah-bawah pemain
+                drawWidth = frame.getRegionWidth() * SLAM_SCALE;
+                drawHeight = frame.getRegionHeight() * SLAM_SCALE;
+                float anchorOffX = drawWidth / 2f - SLAM_ANCHOR_X * SLAM_SCALE;
+                xOffset = player.isFacingRight() ? anchorOffX : -anchorOffX;
+                drawY = player.getY() - (drawHeight - SLAM_ANCHOR_Y * SLAM_SCALE);
+            } else if (isJumpAnimation) {
                 drawWidth = 62f;
                 drawHeight = 78f;
                 xOffset = player.isFacingRight() ? 2f : -2f;
@@ -2034,6 +2671,28 @@ public class GameScreen extends ScreenAdapter {
             abbotCorpseY = boss.getGroundY();
             abbotCorpseFacingRight = boss.isFacingRight();
         }
+        if (boss instanceof RootwardenBoss) {
+            float cx = boss.getX() + boss.getWidth() / 2f;
+            if (AssetManager.getInstance().getFrames("root_death") != null) {
+                // Rootwarden hancur dulu; Frost Heart baru bisa diambil setelah keluar dari tumpukan kayu
+                rootCorpseActive = true;
+                rootCorpseTime = 0f;
+                rootCorpseCenterX = cx;
+                rootCorpseY = boss.getGroundY();
+                rootCorpseFacingRight = boss.isFacingRight();
+                rootOrbPending = true;
+            } else {
+                spawnFrostHeart(cx, boss.getY() + boss.getHeight() * 0.6f, boss.getGroundY());
+            }
+            showBossBanner("THE FROST HEART HAS FALLEN");
+            player.getAttributes().notifyCombatLog("Defeated " + boss.getName() + "! Claim the Frost Heart.");
+            return;
+        }
+        grantRegionReward("Defeated " + boss.getName() + "!");
+    }
+
+    /** Wilayah aktif selesai + upgrade wilayah itu terbuka + simpan progres. */
+    private void grantRegionReward(String message) {
         GameManager gm = GameManager.getInstance();
         GameManager.Region region = gm.getCurrentRegion();
         GameManager.Ability reward = null;
@@ -2055,9 +2714,9 @@ public class GameScreen extends ScreenAdapter {
         if (reward != null && !gm.hasAbility(reward)) {
             gm.unlockAbility(reward);
             notificationPopup.showAbilityUnlocked(reward.getAbilityName());
-            player.getAttributes().notifyCombatLog("Defeated " + boss.getName() + "! Unlocked " + reward.getAbilityName() + ".");
+            player.getAttributes().notifyCombatLog(message + " Unlocked " + reward.getAbilityName() + ".");
         } else {
-            player.getAttributes().notifyCombatLog("Defeated " + boss.getName() + "!");
+            player.getAttributes().notifyCombatLog(message);
         }
         SaveManager.getInstance().saveGame(player, null);
     }

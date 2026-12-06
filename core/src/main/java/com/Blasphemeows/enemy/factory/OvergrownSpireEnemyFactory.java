@@ -4,6 +4,7 @@ import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.enemy.Pyromancer;
 import com.Blasphemeows.enemy.RootWeaver;
 import com.Blasphemeows.enemy.SporeSummoner;
+import com.Blasphemeows.enemy.boss.RootwardenBoss;
 
 /**
  * Concrete Factory for Branch 3: Overgrown Spire.
@@ -24,6 +25,11 @@ public class OvergrownSpireEnemyFactory extends EnemyFactory {
     @Override
     public Enemy createSpecialEnemy(float x, float y) {
         return new RootWeaver(x, y);
+    }
+
+    @Override
+    public Enemy createBoss(float x, float y) {
+        return new RootwardenBoss(x, y);
     }
 
     @Override
