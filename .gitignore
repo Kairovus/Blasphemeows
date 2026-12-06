@@ -154,6 +154,7 @@ Thumbs.db
 *#*#
 blasphemeows_save.json
 /.kotlin/
+.agents/
 /assets/assets.txt
 
 ## Special cases:
