@@ -4,6 +4,8 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.Preferences;
 import com.badlogic.gdx.utils.Json;
+import com.badlogic.gdx.utils.JsonReader;
+import com.badlogic.gdx.utils.JsonValue;
 import com.badlogic.gdx.utils.JsonWriter;
 import com.Blasphemeows.combat.GreatswordAttackStrategy;
 import com.Blasphemeows.combat.SpearAttackStrategy;
@@ -59,7 +61,24 @@ public class SaveManager {
     private String queuedCloudSaveOwner;
     private String queuedCloudSaveKey;
 
-    private SaveManager() {}
+    private SaveManager() {
+        json.setIgnoreUnknownFields(true);
+    }
+
+    private SaveData parseSaveData(String rawJson) {
+        if (rawJson == null || rawJson.trim().isEmpty()) {
+            return null;
+        }
+        JsonValue root = new JsonReader().parse(rawJson);
+        if (root == null || !root.isObject()) {
+            return null;
+        }
+        SaveData parsed = json.fromJson(SaveData.class, rawJson);
+        if (parsed != null && !root.has("agility") && root.has("dexterity")) {
+            parsed.agility = root.getInt("dexterity", 10);
+        }
+        return parsed;
+    }
 
     public static SaveManager getInstance() {
         if (instance == null) {
@@ -116,7 +135,7 @@ public class SaveManager {
             currentSaveData.vitality = attr.getVitality();
             currentSaveData.strength = attr.getStrength();
             currentSaveData.endurance = attr.getEndurance();
-            currentSaveData.dexterity = attr.getDexterity();
+            currentSaveData.agility = attr.getAgility();
 
             // Persist weapon
             if (player.getAttackStrategy() instanceof GreatswordAttackStrategy) {
@@ -193,7 +212,7 @@ public class SaveManager {
                 System.out.println("[SaveManager] No existing account save found. Starting fresh.");
                 return false;
             }
-            currentSaveData = json.fromJson(SaveData.class, content);
+            currentSaveData = parseSaveData(content);
             if (currentSaveData == null) {
                 currentSaveData = new SaveData();
                 return false;
@@ -207,7 +226,7 @@ public class SaveManager {
             attr.setVitality(Math.max(1, currentSaveData.vitality));
             attr.setStrength(Math.max(1, currentSaveData.strength));
             attr.setEndurance(Math.max(1, currentSaveData.endurance));
-            attr.setDexterity(Math.max(1, currentSaveData.dexterity));
+            attr.setAgility(Math.max(1, currentSaveData.agility));
             attr.restoreFullHealthAndStamina();
             attr.notifyLevelChanged();
 
@@ -273,7 +292,7 @@ public class SaveManager {
             if (content == null || content.trim().isEmpty()) {
                 return false;
             }
-            SaveData parsed = json.fromJson(SaveData.class, content);
+            SaveData parsed = parseSaveData(content);
             return parsed != null && parsed.level >= 1;
         } catch (Exception e) {
             return false;
@@ -338,7 +357,7 @@ public class SaveManager {
             return false;
         }
         try {
-            SaveData parsed = json.fromJson(SaveData.class, saveJson);
+            SaveData parsed = parseSaveData(saveJson);
             if (parsed == null || parsed.level < 1) {
                 throw new IllegalArgumentException("Invalid save data");
             }
@@ -425,7 +444,7 @@ public class SaveManager {
                 currentSaveData = new SaveData();
                 return;
             }
-            SaveData parsed = json.fromJson(SaveData.class, content);
+            SaveData parsed = parseSaveData(content);
             currentSaveData = (parsed != null && parsed.level >= 1) ? parsed : new SaveData();
         } catch (Exception e) {
             currentSaveData = new SaveData();
@@ -658,7 +677,7 @@ public class SaveManager {
         }
         if (content == null || content.trim().isEmpty()) return null;
         try {
-            SaveData parsed = json.fromJson(SaveData.class, content);
+            SaveData parsed = parseSaveData(content);
             return (parsed != null && parsed.level >= 1) ? content : null;
         } catch (Exception e) {
             return null;
@@ -693,7 +712,7 @@ public class SaveManager {
         final String normalizedJson;
         final String targetUsername = AuthSession.getInstance().getUsername();
         try {
-            SaveData parsed = json.fromJson(SaveData.class, guestSaveJson);
+            SaveData parsed = parseSaveData(guestSaveJson);
             if (parsed == null || parsed.level < 1) {
                 throw new IllegalArgumentException("Invalid guest save data");
             }

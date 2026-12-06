@@ -9,7 +9,7 @@ import com.Blasphemeows.player.Player;
  * Character Upgrade Station (Green Element):
  * Located in the Main Hub.
  * Players interact with this altar to spend accumulated attribute points
- * to improve Strength, Vitality, Endurance, or Dexterity.
+ * to improve Strength, Vitality, Endurance, or Agility.
  */
 public class UpgradeStation {
     private final float x;

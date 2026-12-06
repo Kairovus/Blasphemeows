@@ -5,13 +5,13 @@ package com.Blasphemeows.model;
  * - Vitality: Maximum HP
  * - Strength: Physical damage scaling
  * - Endurance: Maximum stamina
- * - Dexterity: Attack speed and weapon recovery scaling
+ * - Agility: Move speed, jump height, and dash range scaling
  */
 public enum AttributeType {
     VITALITY("Vitality", "Increases maximum health points"),
     STRENGTH("Strength", "Scales physical attack damage"),
     ENDURANCE("Endurance", "Increases maximum stamina capacity"),
-    DEXTERITY("Dexterity", "Increases attack and action recovery speed");
+    AGILITY("Agility", "Increases move speed, jump height, and dash range");
 
     private final String label;
     private final String description;

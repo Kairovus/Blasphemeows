@@ -21,14 +21,14 @@ public class AttackState implements PlayerState {
     private float timer = 0f;
     private boolean chained = false;
 
-    public AttackState(AttackData attackData, Hitbox hitbox, int dexterity) {
-        this(attackData, hitbox, dexterity, false);
+    public AttackState(AttackData attackData, Hitbox hitbox) {
+        this(attackData, hitbox, false);
     }
 
-    public AttackState(AttackData attackData, Hitbox hitbox, int dexterity, boolean comboFinisher) {
+    public AttackState(AttackData attackData, Hitbox hitbox, boolean comboFinisher) {
         this.attackData = attackData;
         this.hitbox = hitbox;
-        this.totalDuration = attackData.getTotalDuration(dexterity);
+        this.totalDuration = attackData.getTotalDuration();
         this.comboFinisher = comboFinisher;
     }
 
@@ -67,8 +67,7 @@ public class AttackState implements PlayerState {
 
         if (comboFinisher && timer >= attackData.getStartupDuration() + attackData.getActiveDuration()) {
             if (hitbox != null) hitbox.deactivate();
-            player.getStateMachine().changeState(new ComboRecoveryState(attackData.getAdjustedRecovery(
-                    player.getAttributes().getDexterity())));
+            player.getStateMachine().changeState(new ComboRecoveryState(attackData.getRecoveryDuration()));
             return;
         }
 

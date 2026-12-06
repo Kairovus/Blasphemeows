@@ -138,13 +138,21 @@ public class Player {
         }
     }
 
+    public float getEffectiveMoveSpeed() {
+        return moveSpeed * attributes.getMoveSpeedMultiplier();
+    }
+
+    public float getEffectiveJumpVelocity() {
+        return jumpVelocity * (float) Math.sqrt(attributes.getJumpHeightMultiplier());
+    }
+
     public void jump() {
         if (!grounded || !canAct() || stateMachine.getCurrentState() instanceof RootedState) return;
 
         // Small stamina cost for jumping
         if (!attributes.consumeStamina(8.0f)) return;
 
-        velocityY = jumpVelocity;
+        velocityY = getEffectiveJumpVelocity();
         grounded = false;
         wasGrounded = false;
         standingOnOneWay = false;
@@ -167,7 +175,7 @@ public class Player {
 
         if (direction != 0) {
             facingRight = direction > 0;
-            velocityX = direction * moveSpeed * slowFactor;
+            velocityX = direction * getEffectiveMoveSpeed() * slowFactor;
             if (!isAirborne && !(stateMachine.getCurrentState() instanceof MoveState)) {
                 stateMachine.changeState(new MoveState());
             }
@@ -244,7 +252,7 @@ public class Player {
         AudioManager.getInstance().playSfx(hasMonkDash
                 ? AudioManager.SoundEffect.PLAYER_MONK_DASH
                 : AudioManager.SoundEffect.PLAYER_DASH);
-        stateMachine.changeState(new DashState(hasMonkDash));
+        stateMachine.changeState(new DashState(hasMonkDash, attributes.getDashRangeMultiplier()));
     }
 
     public void performSeismicSlam() {

@@ -108,7 +108,7 @@ class SaveManagerSyncTest {
                 + "\"vitality\":15,"
                 + "\"strength\":18,"
                 + "\"endurance\":13,"
-                + "\"dexterity\":12,"
+                + "\"agility\":12,"
                 + "\"equippedWeapon\":\"GREATSWORD\","
                 + "\"unlockedAbilities\":[\"DASH\",\"GLACIAL_ORB\"],"
                 + "\"completedRegions\":[\"FORGOTTEN_TEMPLE\"],"
@@ -130,6 +130,7 @@ class SaveManagerSyncTest {
         SaveData data = SaveManager.getInstance().getCurrentSaveData();
         assertEquals(6, data.level);
         assertEquals(250, data.currentXP);
+        assertEquals(12, data.agility);
         assertEquals("GREATSWORD", data.equippedWeapon);
         assertTrue(data.unlockedAbilities.contains("GLACIAL_ORB"));
         assertTrue(data.completedRegions.contains("FORGOTTEN_TEMPLE"));
@@ -139,6 +140,24 @@ class SaveManagerSyncTest {
         assertFalse(SaveManager.getInstance().importCloudSave("{bad json"));
         assertFalse(SaveManager.getInstance().importCloudSave("{\"level\":0}"));
         assertEquals(6, SaveManager.getInstance().getCurrentSaveData().level);
+    }
+
+    @Test
+    void importCloudSaveMigratesLegacyDexterityFieldToAgility() {
+        AuthSession.getInstance().set("jwt-alice", "alice");
+
+        String legacyJson = "{"
+                + "\"level\":4,"
+                + "\"vitality\":11,"
+                + "\"strength\":12,"
+                + "\"endurance\":13,"
+                + "\"dexterity\":15"
+                + "}";
+
+        assertTrue(SaveManager.getInstance().importCloudSave(legacyJson));
+        SaveData data = SaveManager.getInstance().getCurrentSaveData();
+        assertEquals(4, data.level);
+        assertEquals(15, data.agility);
     }
 
     @Test

@@ -144,11 +144,11 @@ public class GameScreen extends ScreenAdapter {
     private TextButton vitalityBtn;
     private TextButton strengthBtn;
     private TextButton enduranceBtn;
-    private TextButton dexterityBtn;
+    private TextButton agilityBtn;
     private Label vitalityValueLabel;
     private Label strengthValueLabel;
     private Label enduranceValueLabel;
-    private Label dexterityValueLabel;
+    private Label agilityValueLabel;
 
     private EnemyFactory currentEnemyFactory;
     private boolean debugRender = false;
@@ -256,6 +256,10 @@ public class GameScreen extends ScreenAdapter {
     private BossEnemy activeBoss;
     private String bossBannerText;
     private float bossBannerTimer;
+    private boolean hasDefeatedBossPosition;
+    private float defeatedBossCenterX;
+    private float defeatedBossGroundY;
+    private boolean bossReturnPortalSpawned;
     // Observer Pattern: GameScreen mendengarkan kejadian boss untuk HUD, kunci arena, dan hadiah wilayah
     private final BossObserver bossObserver = new BossObserver() {
         @Override
@@ -352,6 +356,12 @@ public class GameScreen extends ScreenAdapter {
                 if (ability != null) {
                     notificationPopup.showAbilityUnlocked(ability.getAbilityName());
                 }
+            }
+
+            @Override
+            public void onLevelUp(int newLevel, int levelsGained, int attributePoints) {
+                super.onLevelUp(newLevel, levelsGained, attributePoints);
+                notificationPopup.showLevelUp(newLevel, levelsGained);
             }
         });
 
@@ -648,12 +658,12 @@ public class GameScreen extends ScreenAdapter {
         vitalityBtn = createFloatingPopupButton("[1] Vitality", btnStyle);
         strengthBtn = createFloatingPopupButton("[2] Strength", btnStyle);
         enduranceBtn = createFloatingPopupButton("[3] Endurance", btnStyle);
-        dexterityBtn = createFloatingPopupButton("[4] Dexterity", btnStyle);
+        agilityBtn = createFloatingPopupButton("[4] Agility", btnStyle);
 
         vitalityValueLabel = new Label("", theme.createLabelStyle(theme.getInfoFont(), MenuTheme.MUTED_TEXT));
         strengthValueLabel = new Label("", theme.createLabelStyle(theme.getInfoFont(), MenuTheme.MUTED_TEXT));
         enduranceValueLabel = new Label("", theme.createLabelStyle(theme.getInfoFont(), MenuTheme.MUTED_TEXT));
-        dexterityValueLabel = new Label("", theme.createLabelStyle(theme.getInfoFont(), MenuTheme.MUTED_TEXT));
+        agilityValueLabel = new Label("", theme.createLabelStyle(theme.getInfoFont(), MenuTheme.MUTED_TEXT));
 
         TextButton closeBtn = createFloatingPopupButton("Close Altar", btnStyle);
         Label hint = new Label("Keys [1-4] Allocate   -   [F / ESC] Close",
@@ -667,7 +677,7 @@ public class GameScreen extends ScreenAdapter {
         addUpgradeStatRow(panel, vitalityBtn, vitalityValueLabel, AttributeType.VITALITY, 10f);
         addUpgradeStatRow(panel, strengthBtn, strengthValueLabel, AttributeType.STRENGTH, 10f);
         addUpgradeStatRow(panel, enduranceBtn, enduranceValueLabel, AttributeType.ENDURANCE, 10f);
-        addUpgradeStatRow(panel, dexterityBtn, dexterityValueLabel, AttributeType.DEXTERITY, 16f);
+        addUpgradeStatRow(panel, agilityBtn, agilityValueLabel, AttributeType.AGILITY, 16f);
 
         final Label closeMarker = new Label("-", theme.createLabelStyle(theme.getPopupItemFont(), MenuTheme.BONE_HOVER));
         closeMarker.setAlignment(Align.left);
@@ -746,14 +756,16 @@ public class GameScreen extends ScreenAdapter {
         strengthValueLabel.setText(attr.getStrength() + "  -  Phys Dmg "
                 + String.format("%.0f%%", attr.getPhysicalDamageScaling() * 100));
         enduranceValueLabel.setText(attr.getEndurance() + "  -  Max SP " + (int) attr.getMaxStamina());
-        dexterityValueLabel.setText(attr.getDexterity() + "  -  Recovery "
-                + String.format("%.0f%%", attr.getRecoverySpeedMultiplier() * 100));
+        agilityValueLabel.setText(attr.getAgility() + "  -  Spd/Dash "
+                + String.format("%.0f%%", attr.getMoveSpeedMultiplier() * 100)
+                + " | Jump "
+                + String.format("%.0f%%", attr.getJumpHeightMultiplier() * 100));
 
         boolean noPoints = points <= 0;
         vitalityBtn.setDisabled(noPoints);
         strengthBtn.setDisabled(noPoints);
         enduranceBtn.setDisabled(noPoints);
-        dexterityBtn.setDisabled(noPoints);
+        agilityBtn.setDisabled(noPoints);
     }
 
     private void applyStatUpgrade(AttributeType type) {
@@ -831,6 +843,8 @@ public class GameScreen extends ScreenAdapter {
         spawnedEnemyBuffer.clear();
         activeBoss = null;
         bossBannerTimer = 0f;
+        hasDefeatedBossPosition = false;
+        bossReturnPortalSpawned = false;
         abbotCorpseActive = false;
         abbotImpacts.clear();
         rewardOrb = null;
@@ -3024,6 +3038,10 @@ public class GameScreen extends ScreenAdapter {
         }
         if (message.startsWith("Killed ")) {
             hudCombatLogs.add(new HudLogEntry(message, MenuTheme.BONE_HOVER, 4.5f));
+        } else if (message.startsWith("Level ")) {
+            hudCombatLogs.add(new HudLogEntry(message, MenuTheme.CONN_CHECKING, 4.5f));
+        } else if ("Sanctuary Portal Opened".equals(message)) {
+            hudCombatLogs.add(new HudLogEntry(message, MenuTheme.CONN_CHECKING, 4.5f));
         } else if (message.startsWith("Stamina ")) {
             addDeduplicatedLog(message, MenuTheme.CONN_RED, "Stamina ");
             return;
@@ -3326,6 +3344,9 @@ public class GameScreen extends ScreenAdapter {
     private void onRegionBossDefeated(BossEnemy boss) {
         AudioManager.getInstance().playSfx(AudioManager.SoundEffect.BOSS_DEFEAT);
         AudioManager.getInstance().playRegionMusic(GameManager.getInstance().getCurrentRegion());
+        defeatedBossCenterX = boss.getX() + boss.getWidth() / 2f;
+        defeatedBossGroundY = boss.getGroundY();
+        hasDefeatedBossPosition = true;
         if (boss instanceof FallenAbbotBoss) {
             abbotCorpseActive = true;
             abbotCorpseTime = 0f;
@@ -3381,7 +3402,18 @@ public class GameScreen extends ScreenAdapter {
         } else {
             player.getAttributes().notifyCombatLog(message);
         }
+        if (hasDefeatedBossPosition && !bossReturnPortalSpawned) {
+            spawnBossReturnPortal(defeatedBossCenterX, defeatedBossGroundY);
+        }
         SaveManager.getInstance().saveGame(player, null);
+    }
+
+    private void spawnBossReturnPortal(float centerX, float groundY) {
+        float minX = activeArenaMap != null ? activeArenaMap.getMinX() : DEFAULT_ARENA_MIN_X;
+        float maxX = activeArenaMap != null ? activeArenaMap.getMaxX() : DEFAULT_ARENA_MAX_X;
+        activePortals.add(RegionPortal.createSanctuaryReturnPortal(centerX, groundY, minX, maxX));
+        bossReturnPortalSpawned = true;
+        player.getAttributes().notifyCombatLog("Sanctuary Portal Opened");
     }
 
     private void handlePlayerDeath() {
@@ -3446,7 +3478,7 @@ public class GameScreen extends ScreenAdapter {
                 applyStatUpgrade(AttributeType.ENDURANCE);
             }
             if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_4)) {
-                applyStatUpgrade(AttributeType.DEXTERITY);
+                applyStatUpgrade(AttributeType.AGILITY);
             }
         }
 

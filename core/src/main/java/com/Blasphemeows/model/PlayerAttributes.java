@@ -9,7 +9,7 @@ import java.util.List;
 
 /**
  * PlayerAttributes (Observer Subject)
- * Stores and manages player stats: Vitality, Strength, Endurance, Dexterity.
+ * Stores and manages player stats: Vitality, Strength, Endurance, Agility.
  * Also manages Level, Experience (XP), and Attribute Points.
  * Broadcasts changes to registered PlayerObserver instances.
  */
@@ -20,7 +20,7 @@ public class PlayerAttributes {
     private int vitality = 10;   // HP Max = vitality * 12
     private int strength = 10;   // Primary Physical damage scaling = 1.0 + (strength * 0.06)
     private int endurance = 10;  // Max stamina = endurance * 10
-    private int dexterity = 10;  // Recovery reduction and secondary weapon damage scaling
+    private int agility = 10;    // Move speed, jump height, and dash range scaling
 
     // Level & Experience Progression
     private int level = 1;
@@ -41,11 +41,11 @@ public class PlayerAttributes {
         this.currentStamina = getMaxStamina();
     }
 
-    public PlayerAttributes(int vitality, int strength, int endurance, int dexterity) {
+    public PlayerAttributes(int vitality, int strength, int endurance, int agility) {
         this.vitality = vitality;
         this.strength = strength;
         this.endurance = endurance;
-        this.dexterity = dexterity;
+        this.agility = agility;
         this.currentHP = getMaxHP();
         this.currentStamina = getMaxStamina();
     }
@@ -88,6 +88,12 @@ public class PlayerAttributes {
         }
     }
 
+    public void notifyLevelUp(int newLevel, int levelsGained, int totalAttributePoints) {
+        for (PlayerObserver observer : observers) {
+            observer.onLevelUp(newLevel, levelsGained, totalAttributePoints);
+        }
+    }
+
     // Experience and Leveling
     public int getNextLevelXP() {
         return 15 + (level * 10);
@@ -98,16 +104,17 @@ public class PlayerAttributes {
         currentXP += amount;
         notifyCombatLog("+" + amount + " XP");
 
-        boolean leveledUp = false;
+        int levelsGained = 0;
         while (currentXP >= getNextLevelXP()) {
             currentXP -= getNextLevelXP();
             level++;
             attributePoints++;
-            leveledUp = true;
+            levelsGained++;
             notifyCombatLog("Level " + level + " (+1 PT)");
         }
-        if (leveledUp) {
+        if (levelsGained > 0) {
             AudioManager.getInstance().playSfx(AudioManager.SoundEffect.LEVEL_UP);
+            notifyLevelUp(level, levelsGained, attributePoints);
         }
         notifyLevelChanged();
     }
@@ -206,8 +213,8 @@ public class PlayerAttributes {
                 endurance++;
                 currentStamina = Math.min(getMaxStamina(), currentStamina + 10f);
                 break;
-            case DEXTERITY:
-                dexterity++;
+            case AGILITY:
+                agility++;
                 break;
         }
         for (PlayerObserver observer : observers) {
@@ -222,7 +229,7 @@ public class PlayerAttributes {
             case VITALITY: return vitality;
             case STRENGTH: return strength;
             case ENDURANCE: return endurance;
-            case DEXTERITY: return dexterity;
+            case AGILITY: return agility;
             default: return 10;
         }
     }
@@ -240,12 +247,16 @@ public class PlayerAttributes {
         return 1.0f + (strength * 0.06f);
     }
 
-    public float getDexterityDamageBonus() {
-        return Math.max(0, (dexterity - 10) * 0.02f);
+    public float getMoveSpeedMultiplier() {
+        return Math.min(1.60f, 1.0f + Math.max(0, agility - 10) * 0.03f);
     }
 
-    public float getRecoverySpeedMultiplier() {
-        return 1.0f + (Math.max(0, dexterity - 10) * 0.04f);
+    public float getJumpHeightMultiplier() {
+        return Math.min(1.50f, 1.0f + Math.max(0, agility - 10) * 0.025f);
+    }
+
+    public float getDashRangeMultiplier() {
+        return Math.min(1.60f, 1.0f + Math.max(0, agility - 10) * 0.03f);
     }
 
     // Getters and Setters
@@ -262,8 +273,8 @@ public class PlayerAttributes {
     public void setStrength(int strength) { this.strength = strength; }
     public int getEndurance() { return endurance; }
     public void setEndurance(int endurance) { this.endurance = endurance; }
-    public int getDexterity() { return dexterity; }
-    public void setDexterity(int dexterity) { this.dexterity = dexterity; }
+    public int getAgility() { return agility; }
+    public void setAgility(int agility) { this.agility = agility; }
 
     public int getCurrentHP() { return currentHP; }
     public void setCurrentHP(int currentHP) { this.currentHP = currentHP; }

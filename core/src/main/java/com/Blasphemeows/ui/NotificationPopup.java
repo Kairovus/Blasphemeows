@@ -33,6 +33,18 @@ public class NotificationPopup implements Disposable {
             this.subtitle = subtitle != null ? subtitle : "";
             this.accentColor = accentColor != null ? new Color(accentColor) : new Color(Color.GOLD);
         }
+
+        public String getTitle() {
+            return title;
+        }
+
+        public String getSubtitle() {
+            return subtitle;
+        }
+
+        public Color getAccentColor() {
+            return accentColor;
+        }
     }
 
     private final Queue<NotificationItem> queue = new ArrayDeque<NotificationItem>();
@@ -59,6 +71,13 @@ public class NotificationPopup implements Disposable {
         show("ITEM ACQUIRED", itemName, new Color(0.45f, 0.90f, 0.45f, 1f));
     }
 
+    public void showLevelUp(int newLevel, int pointsGained) {
+        int gained = Math.max(1, pointsGained);
+        String pointLabel = gained == 1 ? "Attribute Point" : "Attribute Points";
+        show("LEVEL UP", "Level " + newLevel + " (+" + gained + " " + pointLabel + ")",
+                new Color(0.96f, 0.80f, 0.28f, 1f));
+    }
+
     public void update(float delta) {
         if (activeItem == null) {
             advanceQueue();
@@ -72,6 +91,10 @@ public class NotificationPopup implements Disposable {
 
     public boolean isShowing() {
         return activeItem != null;
+    }
+
+    public NotificationItem getActiveItem() {
+        return activeItem;
     }
 
     public void clear() {
