@@ -8,7 +8,13 @@ import com.Blasphemeows.enemy.boss.RootwardenBoss;
 import com.badlogic.gdx.Application;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Preferences;
+import java.io.IOException;
 import java.lang.reflect.Proxy;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
@@ -178,6 +184,59 @@ class AudioManagerTest {
         assertEquals(AudioManager.MusicTrack.BOSS_ASHEN_FOUNDRY, am.getMusicTrackForBoss(null, GameManager.Region.ASHEN_FOUNDRY));
         assertEquals(AudioManager.MusicTrack.BOSS_HOLLOW_ALTARS, am.getMusicTrackForBoss(null, GameManager.Region.HOLLOW_ALTARS));
         assertEquals(AudioManager.MusicTrack.BOSS_DEFAULT, am.getMusicTrackForBoss(null, GameManager.Region.TUTORIAL_HUB));
+    }
+
+    @Test
+    void allSoundEffectsExistOnDiskInLibGdxCompatibleFormat() throws IOException {
+        Path assetsDir = Files.isDirectory(Paths.get("assets"))
+                ? Paths.get("assets")
+                : Paths.get("..", "assets");
+        assertTrue(Files.isDirectory(assetsDir), "Could not locate assets directory");
+
+        for (AudioManager.SoundEffect sfx : AudioManager.SoundEffect.values()) {
+            String canonical = sfx.getPath();
+            String base = canonical.substring(0, canonical.length() - 4);
+            Path resolved = null;
+            for (String candidate : new String[] { canonical, base + ".wav", base + ".ogg" }) {
+                Path p = assetsDir.resolve(candidate);
+                if (Files.isRegularFile(p)) {
+                    resolved = p;
+                    break;
+                }
+            }
+            assertNotNull(resolved, "Missing audio asset for " + sfx + " (" + canonical + ")");
+            assertTrue(Files.size(resolved) > 0, "Audio asset is empty: " + resolved);
+            if (resolved.toString().endsWith(".wav")) {
+                assertIs16BitPcmWav(resolved);
+            }
+        }
+    }
+
+    private static void assertIs16BitPcmWav(Path wavPath) throws IOException {
+        byte[] bytes = Files.readAllBytes(wavPath);
+        assertTrue(bytes.length >= 44, "WAV file too small: " + wavPath);
+        assertEquals("RIFF", new String(bytes, 0, 4, java.nio.charset.StandardCharsets.US_ASCII), "Not RIFF: " + wavPath);
+        assertEquals("WAVE", new String(bytes, 8, 4, java.nio.charset.StandardCharsets.US_ASCII), "Not WAVE: " + wavPath);
+
+        ByteBuffer buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        int pos = 12;
+        boolean foundFmt = false;
+        while (pos + 8 <= bytes.length) {
+            String chunkId = new String(bytes, pos, 4, java.nio.charset.StandardCharsets.US_ASCII);
+            int chunkSize = buf.getInt(pos + 4);
+            pos += 8;
+            if ("fmt ".equals(chunkId)) {
+                assertTrue(pos + 16 <= bytes.length, "Truncated fmt chunk: " + wavPath);
+                int audioFormat = buf.getShort(pos) & 0xFFFF;
+                int bitsPerSample = buf.getShort(pos + 14) & 0xFFFF;
+                assertEquals(1, audioFormat, "WAV must be uncompressed PCM (format 1): " + wavPath);
+                assertEquals(16, bitsPerSample, "WAV must be 16-bit for libGDX: " + wavPath);
+                foundFmt = true;
+                break;
+            }
+            pos += chunkSize + (chunkSize & 1);
+        }
+        assertTrue(foundFmt, "Missing fmt chunk in WAV: " + wavPath);
     }
 
     private static class InMemoryPreferences implements Preferences {

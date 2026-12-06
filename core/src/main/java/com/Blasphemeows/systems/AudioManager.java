@@ -16,8 +16,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Singleton AudioManager providing drop-in MP3 loading and playback for BGM and SFX.
- * Missing MP3 files are safely ignored, and specific tracks automatically fall back to
+ * Singleton AudioManager providing drop-in MP3, 16-bit PCM WAV, and OGG loading and playback for BGM and SFX.
+ * Missing audio files are safely ignored, and specific tracks automatically fall back to
  * generic tracks when omitted so audio assets can be added incrementally.
  */
 public final class AudioManager {
@@ -193,7 +193,7 @@ public final class AudioManager {
                 }
             }
             for (MusicTrack track : MusicTrack.values()) {
-                FileHandle handle = Gdx.files.internal(track.getPath());
+                FileHandle handle = resolveAudioHandle(track.getPath());
                 if (handle != null && handle.exists()) {
                     foundBgmCount++;
                 }
@@ -395,7 +395,7 @@ public final class AudioManager {
         if (Gdx.files == null || Gdx.audio == null) {
             return null;
         }
-        FileHandle handle = Gdx.files.internal(sfx.getPath());
+        FileHandle handle = resolveAudioHandle(sfx.getPath());
         if (handle == null || !handle.exists()) {
             return null;
         }
@@ -423,6 +423,28 @@ public final class AudioManager {
         return null;
     }
 
+    private FileHandle resolveAudioHandle(String canonicalPath) {
+        if (Gdx.files == null || canonicalPath == null) {
+            return null;
+        }
+        FileHandle handle = Gdx.files.internal(canonicalPath);
+        if (handle != null && handle.exists()) {
+            return handle;
+        }
+        if (canonicalPath.endsWith(".mp3")) {
+            String base = canonicalPath.substring(0, canonicalPath.length() - 4);
+            FileHandle wav = Gdx.files.internal(base + ".wav");
+            if (wav != null && wav.exists()) {
+                return wav;
+            }
+            FileHandle ogg = Gdx.files.internal(base + ".ogg");
+            if (ogg != null && ogg.exists()) {
+                return ogg;
+            }
+        }
+        return null;
+    }
+
     private MusicTrack resolvePlayableMusic(MusicTrack track) {
         if (Gdx.files == null) {
             return null;
@@ -430,7 +452,7 @@ public final class AudioManager {
         Set<MusicTrack> visited = EnumSet.noneOf(MusicTrack.class);
         MusicTrack cursor = track;
         while (cursor != null && visited.add(cursor)) {
-            FileHandle handle = Gdx.files.internal(cursor.getPath());
+            FileHandle handle = resolveAudioHandle(cursor.getPath());
             if (handle != null && handle.exists()) {
                 return cursor;
             }
@@ -466,7 +488,12 @@ public final class AudioManager {
         }
 
         try {
-            Music music = Gdx.audio.newMusic(Gdx.files.internal(resolved.getPath()));
+            FileHandle handle = resolveAudioHandle(resolved.getPath());
+            if (handle == null) {
+                currentPlayingTrack = null;
+                return;
+            }
+            Music music = Gdx.audio.newMusic(handle);
             music.setLooping(true);
             music.setVolume(getEffectiveMusicVolume());
             music.play();
