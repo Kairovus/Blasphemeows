@@ -42,6 +42,8 @@ public abstract class BossEnemy extends Enemy {
     private float poiseDamage;
     private float poiseMax = 180f;
     private float staggerDuration = 1.5f;
+    // Strategy Pattern: cara boss menerima damage (normal / tertanam / rentan)
+    private DefenseStrategy defense = new NormalDefense();
 
     private final EnemyState dormantState = new DormantState();
     private final EnemyState introState = new TimedState("Boss Intro", INTRO_DURATION);
@@ -71,6 +73,37 @@ public abstract class BossEnemy extends Enemy {
         this.staggerDuration = staggerDuration;
     }
 
+    /** Subclass bisa menahan pergantian fase sementara (mis. saat sedang tertanam). */
+    protected boolean canShiftPhase() {
+        return true;
+    }
+
+    /** Kembali ke state pertarungan fase yang sedang aktif (dipakai setelah state khusus selesai). */
+    protected void resumeCombat() {
+        if (phaseIndex >= 0) changeState(combatStates.get(phaseIndex));
+    }
+
+    protected int getPhaseIndex() {
+        return phaseIndex;
+    }
+
+    protected boolean isInCombatState() {
+        return stateMachine.getCurrentState() instanceof BossCombatState;
+    }
+
+    public void setDefenseStrategy(DefenseStrategy defense) {
+        this.defense = defense != null ? defense : new NormalDefense();
+    }
+
+    public DefenseStrategy getDefenseStrategy() {
+        return defense;
+    }
+
+    /** Memulihkan HP (dipakai regenerasi saat tertanam). */
+    public void heal(int amount) {
+        if (isAlive()) hp = Math.min(maxHp, hp + amount);
+    }
+
     protected void startEncounter() {
         stateMachine.start(this, dormantState);
     }
@@ -88,7 +121,8 @@ public abstract class BossEnemy extends Enemy {
         }
         // Ganti fase saat HP melewati ambang fase berikutnya
         int next = phaseIndex + 1;
-        if (awake && !invulnerable && next < combatStates.size()
+        defense.update(this, delta);
+        if (awake && !invulnerable && canShiftPhase() && next < combatStates.size()
                 && (float) hp / maxHp <= phaseThresholds.get(next)) {
             phaseIndex = next;
             invulnerable = true;
@@ -107,6 +141,7 @@ public abstract class BossEnemy extends Enemy {
             System.out.println("[BOSS] " + name + " is invulnerable right now.");
             return false;
         }
+        damage = defense.modifyDamage(damage);
         boolean hit = super.takeHit(damage, canBreakShield, attackerX);
         if (hit && isAlive()) {
             poiseDamage += damage;

@@ -15,6 +15,7 @@ public class Projectile {
         MOLTEN_SLAG(Color.ORANGE, 18f, 18f, true, "Molten Slag"),
         FIREBALL(Color.FIREBRICK, 20f, 20f, false, "Fireball"),
         GLACIAL_ORB(Color.CYAN, 22f, 22f, false, "Glacial Orb"),
+        FROST_ORB(Color.SKY, 22f, 22f, false, "Frost Orb"),
         SHOCKWAVE(Color.GOLD, 40f, 26f, false, "Shockwave");
 
         private final Color color;
@@ -108,6 +109,9 @@ public class Projectile {
         }
 
         player.takeDamage((int) damage);
+        if (type == Type.FROST_ORB) {
+            player.applySlow(2.0f, 0.5f); // bola es Rootwarden: pemain melambat 2 detik
+        }
         active = false;
         return true;
     }
@@ -138,6 +142,7 @@ public class Projectile {
     public Type getType() { return type; }
     public boolean isActive() { return active; }
     public float getVelocityX() { return velocityX; }
+    public float getVelocityY() { return velocityY; }
     public float getAge() { return age; }
     public void deactivate() { this.active = false; }
 }

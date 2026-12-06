@@ -259,7 +259,7 @@ public class AssetManager {
         Texture sheet = loadRawTexture("projectiles/shuriken_sheet.png");
         if (sheet != null) {
             // Potongan (x, y, w, h). Untuk mencoba desain lain di sheet, cukup ubah empat angka ini.
-            textureRegionMap.put("Shuriken", new TextureRegion(sheet, 2, 2, 17, 17));
+            textureRegionMap.put("Shuriken", new TextureRegion(sheet, 1, 1, 19, 19)); // bintang utuh 19x19, ujung bilah 9.85 px dari tengah
         } else if (Gdx.app != null) {
             Gdx.app.error("AssetManager", "File projectiles/shuriken_sheet.png tidak ditemukan di folder assets/!");
         }
@@ -270,6 +270,8 @@ public class AssetManager {
         registerMultiRowAnimation("Meong_Idle",  "Si Meong/Meong_Idle.png",   2, 6, 0, 0, 0.12f, Animation.PlayMode.LOOP);
         registerMultiRowAnimation("Meong_Run",   "Si Meong/Meong_Run.png",    2, 6, 0, 0, 0.09f, Animation.PlayMode.LOOP);
         registerMultiRowAnimation("Meong_Dash",  "Si Meong/Meong_Dash.png",   1, 6, 0, 0, 0.04f, Animation.PlayMode.NORMAL);  // 6 frame, sel 339x306 (sama dengan Run)
+        // Seismic Slam: 2 baris x 4 kolom (sel 288x288). Frame dipilih manual dari SeismicSlamState.getSlamFrame().
+        registerMultiRowAnimation("Meong_Slam",  "Si Meong/Meong_SeismicSlam.png", 2, 4, 0, 1, 0.08f, Animation.PlayMode.NORMAL);
         registerMultiRowAnimation("Meong_Light", "Si Meong/Meong_Attack.png", 5, 5, 0, 1, 0.04f, Animation.PlayMode.NORMAL);
         registerMultiRowAnimation("Meong_Heavy", "Si Meong/Meong_Attack.png", 5, 5, 2, 3, 0.06f, Animation.PlayMode.NORMAL);
 
@@ -344,11 +346,62 @@ public class AssetManager {
         // ---- PROJECTILE: Shuriken (sheet sudah transparan, jadi dimuat tanpa penghapusan background) ----
         registerProjectileSprites();
 
-        // ---- ENEMY: ForgeBrute ----
-        registerAnimationFromSheet("brute_idle",   "sprites/forge_brute.png", 48, 60, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);
-        registerAnimationFromSheet("brute_walk",   "sprites/forge_brute.png", 48, 60, 1, 0, 6, 0.12f, Animation.PlayMode.LOOP);
-        registerAnimationFromSheet("brute_windup", "sprites/forge_brute.png", 48, 60, 2, 0, 3, 0.20f, Animation.PlayMode.NORMAL);
-        registerAnimationFromSheet("brute_slam",   "sprites/forge_brute.png", 48, 60, 3, 0, 3, 0.08f, Animation.PlayMode.NORMAL);
+        // ---- ENEMY: ForgeBrute (Lionhead Blacksmith) ----
+        // Semua sheet Lionhead memakai SEL SERAGAM 247x172 px: tengah badan di kolom 85, kaki di baris 163.
+        registerMultiRowAnimation("lion_idle",   "Enemies/Lionhead/Lionhead_Idle.png",   2, 5, 0, 1, 0.12f, Animation.PlayMode.LOOP);   // 10 frame
+        registerMultiRowAnimation("lion_walk",   "Enemies/Lionhead/Lionhead_Walk.png",   2, 6, 0, 1, 0.09f, Animation.PlayMode.LOOP);   // 12 frame
+        // 28 frame: 0..10 ancang-ancang, 11..27 hantam tanah + bangkit. Frame dipilih dari fase hitbox serangan.
+        registerMultiRowAnimation("lion_attack", "Enemies/Lionhead/Lionhead_Attack.png", 4, 7, 0, 3, 0.06f, Animation.PlayMode.NORMAL);
+
+        // ---- BOSS: Rootwarden (Overgrown Spire) ----
+        // Sel 224x224 px: tengah badan di kolom 112, kaki di baris 213.
+        // Idle 6 frame dimainkan bolak-balik (napas naik lalu turun, cahaya Frost Heart ikut berdenyut).
+        registerGridRowAnimation("root_idle", "Enemies/Rootwarden/Rootwarden_Idle.png", 1, 6, 0, 6, 0.14f, Animation.PlayMode.LOOP_PINGPONG);
+        // Root Lash 12 frame (sel sama 224x224). 0-2 ancang-ancang A, 3-4 sabetan A, 5 pulih A,
+        // 6-7 ancang-ancang B, 8-9 sabetan B, 10-11 pulih B. Frame dipilih dari fase hitbox di GameScreen.
+        registerGridRowAnimation("root_lash", "Enemies/Rootwarden/Rootwarden_RootLash.png", 1, 12, 0, 12, 0.1f, Animation.PlayMode.NORMAL);
+        // Ground Slam 12 frame, sel LEBAR 320x224 (badan tetap di kolom 112, kaki baris 213; sisa ruang untuk akar & debu).
+        // 0-3 angkat kepalan, 4 menghantam turun, 5 benturan, 6-8 kepalan di tanah + akar merambat, 9-11 bangkit.
+        registerGridRowAnimation("root_slam", "Enemies/Rootwarden/Rootwarden_GroundSlam.png", 1, 12, 0, 12, 0.1f, Animation.PlayMode.NORMAL);
+        // Frost Cast 10 frame, sel lebar 320x224 (badan kolom 112, kaki baris 213).
+        // 0-5 Frost Heart mengumpulkan es, 6 melepaskan ledakan es dari telapak, 7 serpihan jatuh, 8-9 kembali berdiri.
+        registerGridRowAnimation("root_frost", "Enemies/Rootwarden/Rootwarden_FrostCast.png", 1, 10, 0, 10, 0.1f, Animation.PlayMode.NORMAL);
+        // Take Root 7 frame, sel LEBAR 384x224 dengan badan di kolom 160 (akar menyebar ke dua sisi), kaki baris 213.
+        // Berdiri -> akar tumbuh dari kaki -> tertanam dengan Frost Heart menyala. Frame terakhir dipakai saat tertanam;
+        // dibalik cepat saat akarnya dicabut paksa (rentan).
+        registerGridRowAnimation("root_take", "Enemies/Rootwarden/Rootwarden_TakeRoot.png", 1, 7, 0, 7, 0.14f, Animation.PlayMode.NORMAL);
+        // Stagger 1 frame (berlutut, kepala tertunduk, Frost Heart redup) dipakai selama pusing setelah akar dicabut.
+        registerGridRowAnimation("root_stagger", "Enemies/Rootwarden/Rootwarden_Stagger.png", 1, 1, 0, 1, 1f, Animation.PlayMode.NORMAL);
+        // Death 7 frame, sel lebar 320x224: berlutut -> retak -> hancur jadi tumpukan kayu -> Frost Heart muncul
+        // -> (frame 6) tumpukan kayu kering tanpa orb, tetap tergeletak. Orb-nya lalu menjadi RewardOrbPickup.
+        registerGridRowAnimation("root_death", "Enemies/Rootwarden/Rootwarden_Death.png", 1, 7, 0, 7, 0.25f, Animation.PlayMode.NORMAL);
+        // Sprite Frost Heart (hadiah yang diambil pemain)
+        registerGridRowAnimation("root_heart", "Enemies/Rootwarden/Rootwarden_FrostHeart.png", 1, 1, 0, 1, 1f, Animation.PlayMode.NORMAL);
+        // ---- VFX Rootwarden (semua disimpan 2x ukuran game, digambar dengan skala ~0.5) ----
+        registerGridRowAnimation("vfx_thorn", "Enemies/Rootwarden/Vfx_Thorn.png", 1, 8, 0, 8, 0.1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("vfx_bramble", "Enemies/Rootwarden/Vfx_Bramble.png", 1, 8, 0, 8, 0.1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("vfx_log", "Enemies/Rootwarden/Vfx_Log.png", 1, 8, 0, 8, 0.1f, Animation.PlayMode.NORMAL);
+        // Falling Canopy: bayangan saja (5 frame) + batang kayu tunggal yang dijatuhkan lewat kode dari atas layar
+        registerGridRowAnimation("vfx_logshadow", "Enemies/Rootwarden/Vfx_LogShadow.png", 1, 5, 0, 5, 0.1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("vfx_logfall", "Enemies/Rootwarden/Vfx_LogFall.png", 1, 1, 0, 1, 1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("vfx_rootnode", "Enemies/Rootwarden/Vfx_RootNode.png", 1, 8, 0, 8, 0.1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("vfx_frostorb", "Enemies/Rootwarden/Vfx_FrostOrb.png", 1, 6, 0, 6, 0.07f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("vfx_heart", "Enemies/Rootwarden/Vfx_FrostHeart.png", 1, 6, 0, 6, 0.12f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("vfx_cata", "Enemies/Rootwarden/Vfx_Cataclysm.png", 1, 8, 0, 8, 0.1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("vfx_frostfield", "Enemies/Rootwarden/Vfx_FrostField.png", 1, 6, 0, 6, 0.1f, Animation.PlayMode.NORMAL);
+        // Walk 12 frame (gerak kaki mengikuti patokan Lionhead), postur bungkuk sama dengan idle, dada sejajar idle.
+        // 0,2 dtk per frame: telapak yang menapak bergeser kira-kira sejauh langkah boss (kecepatan 80).
+        registerGridRowAnimation("root_walk", "Enemies/Rootwarden/Rootwarden_Walk.png", 1, 12, 0, 12, 0.2f, Animation.PlayMode.LOOP);
+
+        // ---- ENEMY: SlagHurler (Golem Lava) + proyektil ----
+        // Sel badan 180x130 px: tengah badan di kolom 75, kaki di baris 125.
+        registerGridRowAnimation("slag_idle",   "Enemies/SlagHurler/SlagHurler_Idle.png",   1, 5, 0, 5, 0.12f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("slag_walk",   "Enemies/SlagHurler/SlagHurler_Walk.png",   1, 12, 0, 12, 0.08f, Animation.PlayMode.LOOP);
+        // 0..1 ancang-ancang, 2..3 muntah lava, 4 bangkit
+        registerGridRowAnimation("slag_attack", "Enemies/SlagHurler/SlagHurler_Attack.png", 1, 5, 0, 5, 0.12f, Animation.PlayMode.NORMAL);
+        // Bola lava terbang (sel 140x60, pusat bola di 100,30) dan ledakannya (sel 100x100)
+        registerGridRowAnimation("slag_proj",   "Enemies/SlagHurler/SlagHurler_Projectile.png", 1, 7, 0, 7, 0.07f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("slag_impact", "Enemies/SlagHurler/SlagHurler_Impact.png",     1, 8, 0, 8, 0.06f, Animation.PlayMode.NORMAL);
 
         // ---- ENEMY: ShieldBulwark ----
         registerAnimationFromSheet("bulwark_idle",     "sprites/shield_bulwark.png", 44, 56, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);

@@ -9,7 +9,11 @@ import com.badlogic.gdx.graphics.g2d.TextureRegion;
  * Proyektil lain, atau bila file aset tidak ada, tetap digambar sebagai bentuk ShapeRenderer di GameScreen.
  */
 public final class ProjectileSprites {
-    private static final float SHURIKEN_DRAW_SIZE = 26f;       // hitbox 14x14, ujung bintang sedikit keluar
+    // Ukuran potongan bintang di sheet (19x19) dan jarak ujung bilah terjauh dari tengah (9.85 px).
+    // Gambar diskalakan supaya ujung bilah = tepi hitbox: lingkaran ujung bilah pas di dalam hitbox,
+    // jadi saat berputar ke sudut mana pun ujungnya tidak pernah keluar dari kotak hitbox.
+    private static final float SHURIKEN_REGION_SIZE = 19f;
+    private static final float SHURIKEN_TIP_RADIUS = 9.85f;
     private static final float SHURIKEN_SPIN_DEG_PER_SEC = 900f;
 
     private ProjectileSprites() { }
@@ -23,8 +27,14 @@ public final class ProjectileSprites {
 
     /** True jika proyektil ini digambar dengan sprite (GameScreen tidak perlu menggambar bentuk placeholder). */
     public static boolean hasSprite(Projectile p) {
+        if (p.getType() == Projectile.Type.MOLTEN_SLAG) {
+            return AssetManager.getInstance().getFrames("slag_proj") != null;
+        }
         if (p.getType() == Projectile.Type.SHOCKWAVE) {
             return AssetManager.getInstance().getFrames("vfx_wave") != null;
+        }
+        if (p.getType() == Projectile.Type.FROST_ORB) {
+            return AssetManager.getInstance().getFrames("vfx_frostorb") != null;
         }
         return regionFor(p) != null;
     }
@@ -44,7 +54,47 @@ public final class ProjectileSprites {
     }
 
     /** Panggil di antara batch.begin() dan batch.end() dengan proyeksi kamera WORLD. */
+    /** Bola lava Slag Hurler: diputar mengikuti arah terbang. Pusat bola di sel = (100, 30). */
+    private static void drawMoltenSlag(SpriteBatch batch, Projectile p) {
+        TextureRegion[] frames = AssetManager.getInstance().getFrames("slag_proj");
+        if (frames == null) return;
+        TextureRegion f = frames[(int) (p.getAge() / 0.07f) % frames.length];
+        float scale = 0.9f;
+        float w = f.getRegionWidth() * scale;
+        float h = f.getRegionHeight() * scale;
+        float ox = 100f * scale;
+        float oy = (f.getRegionHeight() - 30f) * scale;
+        float cx = p.getX() + p.getWidth() / 2f;
+        float cy = p.getY() + p.getHeight() / 2f;
+        float angle = (float) Math.toDegrees(Math.atan2(p.getVelocityY(), p.getVelocityX()));
+        batch.draw(f, cx - ox, cy - oy, ox, oy, w, h, 1f, 1f, angle);
+    }
+
+    /** Bola es Rootwarden: bola + jejak serpihan es, diputar mengikuti arah terbang. Pusat bola di sel = (72, 36). */
+    private static void drawFrostOrb(SpriteBatch batch, Projectile p) {
+        TextureRegion[] frames = AssetManager.getInstance().getFrames("vfx_frostorb");
+        if (frames == null) return;
+        TextureRegion f = frames[(int) (p.getAge() / 0.07f) % frames.length];
+        float scale = 0.5f;
+        float w = f.getRegionWidth() * scale;
+        float h = f.getRegionHeight() * scale;
+        float ox = 72f * scale;
+        float oy = (f.getRegionHeight() - 36f) * scale;
+        float cx = p.getX() + p.getWidth() / 2f;
+        float cy = p.getY() + p.getHeight() / 2f;
+        float angle = (float) Math.toDegrees(Math.atan2(p.getVelocityY(), p.getVelocityX()));
+        batch.draw(f, cx - ox, cy - oy, ox, oy, w, h, 1f, 1f, angle);
+    }
+
     public static void draw(SpriteBatch batch, Projectile p) {
+        if (p.getType() == Projectile.Type.FROST_ORB) {
+            drawFrostOrb(batch, p);
+            return;
+        }
+        if (p.getType() == Projectile.Type.MOLTEN_SLAG) {
+            drawMoltenSlag(batch, p);
+            return;
+        }
         if (p.getType() == Projectile.Type.SHOCKWAVE) {
             drawShockwave(batch, p);
             return;
@@ -52,7 +102,7 @@ public final class ProjectileSprites {
         TextureRegion region = regionFor(p);
         if (region == null) return;
 
-        float size = SHURIKEN_DRAW_SIZE;
+        float size = Math.min(p.getWidth(), p.getHeight()) / 2f * SHURIKEN_REGION_SIZE / SHURIKEN_TIP_RADIUS;
         float centerX = p.getX() + p.getWidth() / 2f;
         float centerY = p.getY() + p.getHeight() / 2f;
 
