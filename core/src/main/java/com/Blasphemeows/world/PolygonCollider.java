@@ -1,5 +1,6 @@
 package com.Blasphemeows.world;
 
+import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.player.Player;
 import com.badlogic.gdx.math.EarClippingTriangulator;
 import com.badlogic.gdx.utils.ShortArray;
@@ -89,6 +90,41 @@ public class PolygonCollider {
     public float getMaxX() { return maxX; }
     public float getMinY() { return minY; }
     public float getMaxY() { return maxY; }
+
+    /** Finds the highest walkable edge surface under an entity's foot span at or below maxAllowedY. */
+    public float findWalkableSurfaceY(float ex, float ew, float maxAllowedY) {
+        if (ex + ew < minX - 2f || ex > maxX + 2f || minY > maxAllowedY) {
+            return Float.NaN;
+        }
+        return getWalkableSurfaceY(ex + 4f, ex + ew - 4f, maxAllowedY);
+    }
+
+    /** Prevents grounded enemies from walking horizontally through solid vertical walls. */
+    public void pushEnemyOutOfSolidWalls(Enemy enemy) {
+        if (oneWay || enemy == null) {
+            return;
+        }
+        float ex = enemy.getX();
+        float ey = enemy.getY();
+        float ew = enemy.getWidth();
+        float eh = enemy.getHeight();
+        // Raise bottom margin slightly so walkable slopes at foot level do not wall-block
+        float checkY = ey + 14f;
+        float checkH = Math.max(8f, eh - 14f);
+        if (ex + ew < minX || ex > maxX || checkY + checkH < minY || checkY > maxY) {
+            return;
+        }
+        for (int i = 0; i + 5 < triangles.length; i += 6) {
+            float[] mtv = computeBoxTriangleMTV(
+                    enemy.getX(), checkY, ew, checkH,
+                    triangles[i], triangles[i + 1],
+                    triangles[i + 2], triangles[i + 3],
+                    triangles[i + 4], triangles[i + 5]);
+            if (mtv != null && Math.abs(mtv[0]) > 0.01f && Math.abs(mtv[1]) < Math.abs(mtv[0])) {
+                enemy.setX(enemy.getX() + mtv[0]);
+            }
+        }
+    }
 
     /**
      * Resolves player collisions against a full list of map colliders using axis-separated
@@ -639,6 +675,77 @@ public class PolygonCollider {
             }
         }
         return true;
+    }
+
+    /**
+     * Separating Axis Theorem between an AABB and a triangle.
+     * Returns the minimum translation vector {dx, dy} to push the AABB out of the triangle, or null if separated.
+     */
+    private static float[] computeBoxTriangleMTV(
+            float bx, float by, float bw, float bh,
+            float x1, float y1, float x2, float y2, float x3, float y3) {
+
+        float minOverlap = Float.POSITIVE_INFINITY;
+        float bestAxisX = 0f;
+        float bestAxisY = 0f;
+
+        // 2 AABB axes + 3 triangle edge normals
+        float[] axesX = { 1f, 0f, -(y2 - y1), -(y3 - y2), -(y1 - y3) };
+        float[] axesY = { 0f, 1f,  (x2 - x1),  (x3 - x2),  (x1 - x3) };
+
+        float boxCenterX = bx + bw * 0.5f;
+        float boxCenterY = by + bh * 0.5f;
+        float triCenterX = (x1 + x2 + x3) / 3f;
+        float triCenterY = (y1 + y2 + y3) / 3f;
+
+        for (int a = 0; a < 5; a++) {
+            float ax = axesX[a];
+            float ay = axesY[a];
+            float len = (float) Math.sqrt(ax * ax + ay * ay);
+            if (len < 1e-6f) continue;
+            ax /= len;
+            ay /= len;
+
+            // Project AABB
+            float rBox = (bw * 0.5f) * Math.abs(ax) + (bh * 0.5f) * Math.abs(ay);
+            float cBox = boxCenterX * ax + boxCenterY * ay;
+            float boxMin = cBox - rBox;
+            float boxMax = cBox + rBox;
+
+            // Project Triangle
+            float p1 = x1 * ax + y1 * ay;
+            float p2 = x2 * ax + y2 * ay;
+            float p3 = x3 * ax + y3 * ay;
+            float triMin = Math.min(p1, Math.min(p2, p3));
+            float triMax = Math.max(p1, Math.max(p2, p3));
+
+            float overlap = Math.min(boxMax, triMax) - Math.max(boxMin, triMin);
+            if (overlap <= 0.0001f) {
+                return null; // Separating axis found
+            }
+
+            if (overlap < minOverlap) {
+                minOverlap = overlap;
+                // Ensure axis points from triangle toward box
+                float dir = (boxCenterX - triCenterX) * ax + (boxCenterY - triCenterY) * ay;
+                if (dir < 0f) {
+                    bestAxisX = -ax;
+                    bestAxisY = -ay;
+                } else {
+                    bestAxisX = ax;
+                    bestAxisY = ay;
+                }
+            }
+        }
+
+        // Prefer pure vertical or pure horizontal resolution when near-axis-aligned
+        if (Math.abs(bestAxisX) > Math.abs(bestAxisY) * 2f) {
+            return new float[] { Math.signum(bestAxisX) * minOverlap, 0f };
+        }
+        if (Math.abs(bestAxisY) > Math.abs(bestAxisX) * 2f) {
+            return new float[] { 0f, Math.signum(bestAxisY) * minOverlap };
+        }
+        return new float[] { bestAxisX * minOverlap, bestAxisY * minOverlap };
     }
 
     private static float[] ensureCounterClockwise(float[] pts) {

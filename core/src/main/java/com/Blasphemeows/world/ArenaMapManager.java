@@ -6,6 +6,7 @@ import com.Blasphemeows.combat.SpearAttackStrategy;
 import com.Blasphemeows.combat.SwordAttackStrategy;
 import com.Blasphemeows.core.Checkpoint;
 import com.Blasphemeows.core.GameManager;
+import com.Blasphemeows.enemy.DivingHarpy;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.enemy.TrainingDummy;
 import com.Blasphemeows.player.Player;
@@ -109,7 +110,7 @@ public class ArenaMapManager implements Disposable {
         this.tiledMap = loader.load(mapPath);
         this.mapRenderer = new OrthogonalTiledMapRenderer(tiledMap, 1f, sharedBatch);
 
-        // Collect only visible tile layers so reference ImageLayers in Tiled never double-render over ParallaxBackground
+        // Collect only visible tile layers so reference ImageLayers in Tiled never double-render over the static background
         List<Integer> tileIndices = new ArrayList<Integer>();
         for (int i = 0; i < tiledMap.getLayers().getCount(); i++) {
             MapLayer layer = tiledMap.getLayers().get(i);
@@ -446,6 +447,54 @@ public class ArenaMapManager implements Disposable {
         }
     }
 
+    /**
+     * Resolves slope/floor standing, falling off ledges, and solid wall blocking for grounded enemies
+     * on multi-level Tiled labyrinth maps (flying DivingHarpy skips floor grounding).
+     */
+    public void resolveEnemyCollisions(Enemy enemy, float prevX, float prevY, float delta) {
+        if (enemy == null) {
+            return;
+        }
+        if (enemy instanceof DivingHarpy) {
+            clampEnemyToMap(enemy);
+            if (enemy.getY() < groundY) {
+                enemy.setY(groundY);
+            }
+            return;
+        }
+
+        // Push horizontally out of solid walls (crypt walls, cliffs, pillars)
+        for (PolygonCollider collider : colliders) {
+            if (!collider.isOneWay()) {
+                collider.pushEnemyOutOfSolidWalls(enemy);
+            }
+        }
+
+        // Find highest walkable surface under the enemy's feet (allowing smooth slope climbing)
+        float maxStepUpY = prevY + 26f;
+        float bestSurfaceY = Float.NaN;
+        for (PolygonCollider collider : colliders) {
+            float surfaceY = collider.findWalkableSurfaceY(enemy.getX(), enemy.getWidth(), maxStepUpY);
+            if (!Float.isNaN(surfaceY) && (Float.isNaN(bestSurfaceY) || surfaceY > bestSurfaceY)) {
+                bestSurfaceY = surfaceY;
+            }
+        }
+
+        if (!Float.isNaN(bestSurfaceY)) {
+            if (enemy.getY() <= bestSurfaceY + 18f && prevY >= bestSurfaceY - 26f) {
+                enemy.setY(bestSurfaceY);
+            } else {
+                float fallenY = enemy.getY() - 360f * delta;
+                enemy.setY(Math.max(bestSurfaceY, fallenY));
+            }
+        } else {
+            float fallenY = enemy.getY() - 360f * delta;
+            enemy.setY(Math.max(groundY, fallenY));
+        }
+
+        clampEnemyToMap(enemy);
+    }
+
     /** Clamps camera X to [minX + viewportW/2, maxX - viewportW/2] so edges stop cleanly at arena walls. */
     public float clampCameraX(float desiredX, float viewportWidth) {
         float arenaWidth = maxX - minX;
@@ -454,6 +503,15 @@ public class ArenaMapManager implements Disposable {
         }
         float halfW = viewportWidth * 0.5f;
         return Math.max(minX + halfW, Math.min(maxX - halfW, desiredX));
+    }
+
+    /** Clamps camera Y cleanly for tall multi-level arenas while preserving classic framing for 576px arenas. */
+    public float clampCameraY(float desiredY, float viewportHeight) {
+        if (mapHeight <= viewportHeight) {
+            return Math.max(groundY + viewportHeight * 0.195f, desiredY);
+        }
+        float halfH = viewportHeight * 0.5f;
+        return Math.max(halfH, Math.min(mapHeight - halfH, desiredY));
     }
 
     /** Renders debug outlines for Tiled collision polygons, arena bounds, interactables, and spawn points. */

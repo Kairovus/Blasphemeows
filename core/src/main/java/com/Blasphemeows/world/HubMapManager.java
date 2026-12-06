@@ -323,6 +323,24 @@ public class HubMapManager implements Disposable {
     public float getMapWidth() { return mapWidth; }
     public float getMapHeight() { return mapHeight; }
 
+    /** Clamps camera X cleanly inside [0, mapWidth] so Main Hub never shows black void past edges. */
+    public float clampCameraX(float desiredX, float viewportWidth) {
+        if (mapWidth <= viewportWidth) {
+            return mapWidth * 0.5f;
+        }
+        float halfW = viewportWidth * 0.5f;
+        return Math.max(halfW, Math.min(mapWidth - halfW, desiredX));
+    }
+
+    /** Clamps camera Y cleanly inside [0, mapHeight] for smooth vertical traversal in Main Hub. */
+    public float clampCameraY(float desiredY, float viewportHeight) {
+        if (mapHeight <= viewportHeight) {
+            return mapHeight * 0.5f;
+        }
+        float halfH = viewportHeight * 0.5f;
+        return Math.max(halfH, Math.min(mapHeight - halfH, desiredY));
+    }
+
     @Override
     public void dispose() {
         mapRenderer.dispose();
