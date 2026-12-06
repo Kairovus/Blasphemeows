@@ -1,6 +1,7 @@
 package com.Blasphemeows.state;
 
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
  * SeismicSlamState: Unlocked from Ashen Foundry.
@@ -20,7 +21,8 @@ public class SeismicSlamState implements PlayerState {
         player.setVelocityY(280.0f); // Launch upward
         player.setGrounded(false);
         player.setInvincible(true);
-        player.getAttributes().notifyCombatLog("[Ability] Seismic Slam initiated!");
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ABILITY_SEISMIC_SLAM_CAST);
+        player.getAttributes().notifyCombatLog("Seismic Slam");
     }
 
     @Override
@@ -48,7 +50,8 @@ public class SeismicSlamState implements PlayerState {
                     // Unleash ground shockwave hitbox
                     float shockwaveDmg = 45.0f * player.getAttributes().getPhysicalDamageScaling();
                     player.spawnShockwave(shockwaveDmg, 160.0f, 40.0f);
-                    player.getAttributes().notifyCombatLog("💥 Seismic Slam IMPACT! Ground shockwave triggered!");
+                    AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ABILITY_SEISMIC_SLAM_IMPACT);
+                    player.getAttributes().notifyCombatLog("Slam Impact");
                 }
                 break;
 
@@ -69,5 +72,27 @@ public class SeismicSlamState implements PlayerState {
     @Override
     public String getName() {
         return "Seismic Slam";
+    }
+
+    /**
+     * Frame sprite (0-7) di sheet Meong_SeismicSlam.png untuk fase slam saat ini.
+     *  0 jongkok | 1-2 naik | 3 menukik (tebasan) | 4 impact | 5 shockwave | 6-7 recovery
+     * Dipakai renderer, jadi animasi selalu sinkron dengan fase gerakan & damage shockwave.
+     */
+    public int getSlamFrame() {
+        switch (phase) {
+            case ASCENT:
+                if (phaseTimer < 0.06f) return 0;
+                if (phaseTimer < 0.14f) return 1;
+                return 2;
+            case DESCENT:
+                return phaseTimer < 0.05f ? 2 : 3;
+            case IMPACT:
+            default:
+                if (phaseTimer < 0.06f) return 4;
+                if (phaseTimer < 0.13f) return 5;
+                if (phaseTimer < 0.20f) return 6;
+                return 7;
+        }
     }
 }

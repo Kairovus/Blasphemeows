@@ -3,6 +3,7 @@ package com.Blasphemeows.screen;
 import com.Blasphemeows.Main;
 import com.Blasphemeows.net.ApiClient;
 import com.Blasphemeows.net.AuthSession;
+import com.Blasphemeows.systems.AudioManager;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.ui.Label;
@@ -70,6 +71,7 @@ public class LeaderboardScreen extends BaseMenuScreen {
         globalTabButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
                 showingMyScores = false;
                 loadScores();
             }
@@ -78,6 +80,7 @@ public class LeaderboardScreen extends BaseMenuScreen {
         myScoresTabButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
                 showingMyScores = true;
                 loadScores();
             }
@@ -86,6 +89,7 @@ public class LeaderboardScreen extends BaseMenuScreen {
         refreshButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
                 loadScores();
             }
         });
@@ -93,6 +97,7 @@ public class LeaderboardScreen extends BaseMenuScreen {
         backButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_BACK);
                 game.showMainMenuScreen(null);
             }
         });

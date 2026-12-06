@@ -14,7 +14,7 @@ public class SaveData {
     public int vitality = 10;
     public int strength = 10;
     public int endurance = 10;
-    public int dexterity = 10;
+    public int agility = 10;
 
     public String equippedWeapon = "SWORD";
     public List<String> unlockedAbilities = new ArrayList<String>();

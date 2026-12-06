@@ -24,6 +24,11 @@ public class CombatLogObserver implements PlayerObserver {
     }
 
     @Override
+    public void onLevelUp(int newLevel, int levelsGained, int attributePoints) {
+        System.out.println("[HUD/Observer] LEVEL UP! Reached Level " + newLevel + " (+" + levelsGained + " PT | Total Points: " + attributePoints + ")");
+    }
+
+    @Override
     public void onAbilityUnlocked(GameManager.Ability ability) {
         System.out.println("[HUD/Observer] New Ability Unlocked: " + ability.getAbilityName() + "!");
     }

@@ -1,76 +1,94 @@
 package com.Blasphemeows.enemy;
 
+import com.Blasphemeows.combat.Hitbox;
+import com.Blasphemeows.enemy.ai.ApproachState;
+import com.Blasphemeows.enemy.ai.EnemyActionStrategy;
+import com.Blasphemeows.enemy.ai.KeepDistanceMovement;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
- * Branch 3: Overgrown Spire - Special / Controller Enemy
- * RootWeaver:
- * Channels nature sorcery to sprout clutching thorny roots beneath the player's feet,
- * triggering the Player's RootedState.
- * While rooted, the player is immobilized and must alternate A/D or Left/Right keys to break free!
+ * Overgrown Spire - Special / Controller Enemy.
+ * Mengunci posisi pemain lalu menumbuhkan akar dari tanah di titik itu setelah telegraph 1 detik.
+ * Pemain yang masih berada di zona akar (di tanah, tidak i-frame) masuk RootedState dan harus menekan
+ * kiri-kanan bergantian untuk lepas. Berpindah tempat, lompat, atau dodge saat akar muncul menghindarinya.
+ *
+ * State : Reposition -> Channel Roots (Telegraph -> Eruption -> Recovery) -> Reposition
+ * Strategy: KeepDistanceMovement + RootEruptionAction
  */
 public class RootWeaver extends Enemy {
-    private float channelTimer = 0f;
-    private final float rootCooldown = 6.0f;
-    private float cooldownTimer = 3.0f; // first cast ready after 3s
-    private boolean isChanneling = false;
+    private static final String STATE_CHANNEL = "Weaver Channel Roots";
 
     public RootWeaver(float x, float y) {
         super("Root Weaver", x, y, 34f, 54f, 105, 65f);
-        this.xpReward = 5; // Special enemy reward
+        this.xpReward = 5;
         this.scoreType = com.Blasphemeows.score.EnemyScoreType.SPECIAL_REGIONAL;
-    }
 
-    @Override
-    public void update(float delta, Player player) {
-        updateStatusEffects(delta);
-        if (isStunnedOrFrozen() || !isAlive() || player == null) {
-            isChanneling = false;
-            telegraphingAttack = false;
-            return;
-        }
-
-        facingRight = player.getX() > x;
-        float distToPlayer = Math.abs(player.getX() - x);
-
-        if (isChanneling) {
-            telegraphingAttack = true;
-            channelTimer += delta;
-            // Telegraphing root eruption
-            if (channelTimer >= 1.0f) {
-                isChanneling = false;
-                telegraphingAttack = false;
-                channelTimer = 0f;
-                // Trap the player in roots if within range and not dodging
-                if (distToPlayer < 280f && !player.isInvincible()) {
-                    System.out.println("🌿🕸️ [Root Weaver] THORNY ROOTS ERUPT BENEATH THE PLAYER!");
-                    player.applyRootTrap();
-                } else {
-                    System.out.println("🌿 [Root Weaver] Roots missed! Player avoided the eruption zone.");
-                }
-            }
-            return;
-        }
-
-        cooldownTimer += delta;
-        if (cooldownTimer >= rootCooldown && distToPlayer < 260f) {
-            cooldownTimer = 0f;
-            isChanneling = true;
-            telegraphingAttack = true;
-            channelTimer = 0f;
-            System.out.println("⚠️ [Root Weaver] Chanting ritual: sprouting roots under player's feet (Telegraph: 1.0s)!");
-            return;
-        }
-
-        // Maintain distance
-        if (distToPlayer < 120f) {
-            x += (facingRight ? -1f : 1f) * moveSpeed * delta;
-        } else if (distToPlayer > 200f) {
-            x += (facingRight ? 1f : -1f) * moveSpeed * delta;
-        }
+        ApproachState reposition = new ApproachState("Weaver Reposition", new KeepDistanceMovement(120f, 200f));
+        reposition.addOption(new RootEruptionAction(), STATE_CHANNEL);
+        reposition.setInitialTimer(0, 3.0f); // cast pertama siap setelah 3 detik
+        stateMachine.start(this, reposition);
     }
 
     public boolean isChanneling() {
-        return isChanneling;
+        return STATE_CHANNEL.equals(getStateName());
+    }
+
+    private static class RootEruptionAction implements EnemyActionStrategy {
+        private static final float ZONE_WIDTH = 64f;
+        private static final float ZONE_HEIGHT = 48f;
+        private Hitbox zone;
+        private float zoneX;
+        private float zoneY;
+        private boolean trapped;
+        private boolean eruptSoundPlayed;
+
+        @Override
+        public boolean isInRange(Enemy self, Player target) {
+            return Math.abs(target.getX() - self.getX()) < 260f;
+        }
+
+        @Override
+        public float getCooldown() {
+            return 6.0f;
+        }
+
+        @Override
+        public void begin(Enemy self, Player target) {
+            trapped = false;
+            eruptSoundPlayed = false;
+            zoneX = target.getX() + target.getWidth() / 2f - ZONE_WIDTH / 2f;
+            zoneY = target.getY(); // akar tumbuh dari pijakan pemain (tanah atau platform)
+            zone = new Hitbox(zoneX, zoneY, ZONE_WIDTH, ZONE_HEIGHT, 0f, 1.0f, 0.25f, 0.35f, false);
+            self.startAttackHitbox(zone, 0f);
+            zone.setPosition(zoneX, zoneY);
+            self.lockFacing(true);
+            self.setTelegraphing(true);
+            System.out.println("[Root Weaver] Chanting: roots will erupt at the player's position (1.0s telegraph)");
+        }
+
+        @Override
+        public boolean update(Enemy self, Player target, float delta) {
+            zone.setPosition(zoneX, zoneY);
+            zone.update(delta);
+            self.setTelegraphing(zone.getCurrentPhase() == Hitbox.Phase.STARTUP);
+            if (!eruptSoundPlayed && zone.isDamageActive()) {
+                eruptSoundPlayed = true;
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_ROOT);
+            }
+            if (!trapped && zone.isDamageActive()
+                    && zone.overlaps(target.getX(), target.getY(), target.getWidth(), target.getHeight())) {
+                trapped = true;
+                target.applyRootTrap();
+            }
+            return zone.isFinished();
+        }
+
+        @Override
+        public void end(Enemy self) {
+            self.lockFacing(false);
+            self.setTelegraphing(false);
+            self.clearAttackHitbox();
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.Blasphemeows.combat;
 
 import com.Blasphemeows.player.Player;
 import com.Blasphemeows.state.AttackState;
+import com.Blasphemeows.systems.AudioManager;
 
 import java.util.List;
 
@@ -77,9 +78,8 @@ public class SpearAttackStrategy implements AttackStrategy {
             return;
         }
 
-        int dex = player.getAttributes().getDexterity();
         float baseDmg = 15.0f;
-        float totalScaling = player.getAttributes().getPhysicalDamageScaling() + player.getAttributes().getDexterityDamageBonus();
+        float totalScaling = player.getAttributes().getPhysicalDamageScaling();
         float finalDmg = baseDmg * attack.getDamageMultiplier() * totalScaling;
 
         Hitbox hitbox = player.spawnComboHitbox(
@@ -88,14 +88,16 @@ public class SpearAttackStrategy implements AttackStrategy {
                 attack.getHitboxHeight(),
                 attack.getStartupDuration(),
                 attack.getActiveDuration(),
-                attack.getAdjustedRecovery(dex),
+                attack.getRecoveryDuration(),
                 attack.canBreakShield()
         );
 
         player.getComboManager().recordAttack(inputType);
-        player.getStateMachine().changeState(new AttackState(attack, hitbox, dex));
-        player.getAttributes().notifyCombatLog("🔱 [" + player.getComboManager().getSequenceString() + "] " +
-                attack.getName() + " -> " + (int) finalDmg + " dmg!");
+        player.getStateMachine().changeState(new AttackState(attack, hitbox));
+        AudioManager.getInstance().playSfx(attack.isHeavy()
+                ? AudioManager.SoundEffect.SPEAR_HEAVY
+                : AudioManager.SoundEffect.SPEAR_LIGHT);
+        player.getAttributes().notifyCombatLog(attack.getName() + " " + (int) finalDmg);
     }
 
     @Override

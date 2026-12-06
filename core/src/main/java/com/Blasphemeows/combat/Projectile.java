@@ -3,6 +3,7 @@ package com.Blasphemeows.combat;
 import com.badlogic.gdx.graphics.Color;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
  * Projectile Entity:
@@ -14,7 +15,9 @@ public class Projectile {
         SHURIKEN(Color.LIGHT_GRAY, 14f, 14f, false, "Shuriken"),
         MOLTEN_SLAG(Color.ORANGE, 18f, 18f, true, "Molten Slag"),
         FIREBALL(Color.FIREBRICK, 20f, 20f, false, "Fireball"),
-        GLACIAL_ORB(Color.CYAN, 22f, 22f, false, "Glacial Orb");
+        GLACIAL_ORB(Color.CYAN, 22f, 22f, false, "Glacial Orb"),
+        FROST_ORB(Color.SKY, 22f, 22f, false, "Frost Orb"),
+        SHOCKWAVE(Color.GOLD, 40f, 26f, false, "Shockwave");
 
         private final Color color;
         private final float width;
@@ -48,8 +51,9 @@ public class Projectile {
     private final Type type;
     private float lifetime;
     private boolean active = true;
+    private float age = 0f;   // detik sejak dilempar (untuk animasi putaran shuriken)
 
-    private static final float GRAVITY = -650f;
+    public static final float GRAVITY = -650f;
 
     public Projectile(float x, float y, float vx, float vy, float damage, float lifetime, boolean isHostile, Type type) {
         this.x = x;
@@ -66,6 +70,7 @@ public class Projectile {
 
     public void update(float delta, float groundY) {
         if (!active) return;
+        age += delta;
 
         if (type.isAffectedByGravity()) {
             velocityY += GRAVITY * delta;
@@ -99,12 +104,15 @@ public class Projectile {
     public boolean onHitPlayer(Player player) {
         if (!active || !isHostile) return false;
         if (player.isInvincible()) {
-            player.getAttributes().notifyCombatLog("🛡️ Dodged " + type.getDisplayName() + " with i-frame!");
+            player.getAttributes().notifyCombatLog("Dodged " + type.getDisplayName());
             active = false;
             return true;
         }
 
         player.takeDamage((int) damage);
+        if (type == Type.FROST_ORB) {
+            player.applySlow(2.0f, 0.5f); // bola es Rootwarden: pemain melambat 2 detik
+        }
         active = false;
         return true;
     }
@@ -118,6 +126,7 @@ public class Projectile {
         // Special Glacial Orb effect: freeze/stun enemy for 1.5s
         if (type == Type.GLACIAL_ORB) {
             enemy.freeze(1.5f);
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ABILITY_GLACIAL_ORB_HIT);
         }
 
         enemy.takeHit(damage, false, x);
@@ -134,5 +143,8 @@ public class Projectile {
     public boolean isHostile() { return isHostile; }
     public Type getType() { return type; }
     public boolean isActive() { return active; }
+    public float getVelocityX() { return velocityX; }
+    public float getVelocityY() { return velocityY; }
+    public float getAge() { return age; }
     public void deactivate() { this.active = false; }
 }

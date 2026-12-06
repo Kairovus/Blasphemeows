@@ -57,7 +57,7 @@ class GameSaveIntegrationTest {
                   "vitality": 14,
                   "strength": 16,
                   "endurance": 12,
-                  "dexterity": 11,
+                  "agility": 11,
                   "equippedWeapon": "GREATSWORD",
                   "unlockedAbilities": ["DASH", "SEISMIC_SLAM"],
                   "completedRegions": ["FORGOTTEN_TEMPLE"],

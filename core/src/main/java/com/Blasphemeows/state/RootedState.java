@@ -1,6 +1,7 @@
 package com.Blasphemeows.state;
 
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
  * RootedState: Triggered by Overgrown Spire's Root Weaver enemy.
@@ -21,7 +22,8 @@ public class RootedState implements PlayerState {
         player.setVelocityX(0);
         mashCounter = 0;
         lastKeyWasLeft = null;
-        player.getAttributes().notifyCombatLog("⚠️ [Rooted] Entangled by roots! Mash LEFT and RIGHT repeatedly to break free!");
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.PLAYER_ROOTED);
+        player.getAttributes().notifyCombatLog("Rooted");
     }
 
     public void onMashInput(Player player, boolean isLeft) {
@@ -29,9 +31,10 @@ public class RootedState implements PlayerState {
         if (lastKeyWasLeft == null || lastKeyWasLeft != isLeft) {
             lastKeyWasLeft = isLeft;
             mashCounter++;
-            player.getAttributes().notifyCombatLog("[QTE] Breaking roots: (" + mashCounter + " / " + MASH_REQUIRED + ")");
+            player.getAttributes().notifyCombatLog("Roots " + mashCounter + "/" + MASH_REQUIRED);
             if (mashCounter >= MASH_REQUIRED) {
-                player.getAttributes().notifyCombatLog("✨ Roots shattered! Regained freedom of movement.");
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.PLAYER_ROOT_BREAK);
+                player.getAttributes().notifyCombatLog("Roots Broken");
                 player.getStateMachine().changeState(new IdleState());
             }
         }
@@ -44,7 +47,7 @@ public class RootedState implements PlayerState {
         if (tickTimer >= DAMAGE_INTERVAL) {
             tickTimer = 0f;
             player.takeDamage(TICK_DAMAGE);
-            player.getAttributes().notifyCombatLog("💥 Root strangulation deals " + TICK_DAMAGE + " damage!");
+            player.getAttributes().notifyCombatLog("-" + TICK_DAMAGE + " HP (Roots)");
         }
     }
 

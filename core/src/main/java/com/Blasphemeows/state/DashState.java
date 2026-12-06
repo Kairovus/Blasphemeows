@@ -13,10 +13,14 @@ public class DashState implements PlayerState {
     private float timer = 0f;
 
     public DashState(boolean isMonkDashUpgraded) {
+        this(isMonkDashUpgraded, 1.0f);
+    }
+
+    public DashState(boolean isMonkDashUpgraded, float rangeMultiplier) {
         this.isMonkDashUpgraded = isMonkDashUpgraded;
-        // Monk Dash has extended i-frames and distance
+        // Monk Dash has extended i-frames and distance; Agility scales travel distance via speed
         this.duration = isMonkDashUpgraded ? 0.38f : 0.22f;
-        this.dashSpeed = isMonkDashUpgraded ? 420.0f : 260.0f;
+        this.dashSpeed = (isMonkDashUpgraded ? 420.0f : 260.0f) * Math.max(0.5f, rangeMultiplier);
     }
 
     @Override
@@ -27,9 +31,7 @@ public class DashState implements PlayerState {
         }
         float direction = player.isFacingRight() ? 1.0f : -1.0f;
         player.setVelocityX(direction * dashSpeed);
-        player.getAttributes().notifyCombatLog(isMonkDashUpgraded ?
-                "[Ability] Monk Dash activated! (Extended i-frame & reach)" :
-                "[Action] Dodge roll activated!");
+        player.getAttributes().notifyCombatLog(isMonkDashUpgraded ? "Monk Dash" : "Dodge");
     }
 
     @Override
@@ -59,5 +61,13 @@ public class DashState implements PlayerState {
 
     public boolean isMonkDashUpgraded() {
         return isMonkDashUpgraded;
+    }
+
+    public float getDashSpeed() {
+        return dashSpeed;
+    }
+
+    public float getDuration() {
+        return duration;
     }
 }

@@ -30,48 +30,77 @@ public class AssetManager {
 
     // ---------- Texture (Auto hapus background putih PNG & background hitam JPG) ----------
 
+    private static final int SOLID_ALPHA = 240; // di atas ini = pixel solid, bukan tepi
+
     public Texture loadTexture(String filename) {
         if (textureMap.containsKey(filename)) return textureMap.get(filename);
         if (Gdx.files != null && Gdx.files.internal(filename).exists()) {
             Pixmap raw = new Pixmap(Gdx.files.internal(filename));
-            boolean isBlackBg = filename.toLowerCase().endsWith(".jpg") || filename.toLowerCase().endsWith(".jpeg");
-            boolean alreadyTransparent = !isBlackBg && (raw.getPixel(0, 0) & 0xff) == 0;
+            Pixmap clean = new Pixmap(raw.getWidth(), raw.getHeight(), Pixmap.Format.RGBA8888);
+            clean.setBlending(Pixmap.Blending.None); // salin pixel apa adanya, jangan di-blend
 
-            Texture texture;
-            if (alreadyTransparent) {
-                texture = new Texture(raw);
-                raw.dispose();
-            } else {
-                Pixmap clean = new Pixmap(raw.getWidth(), raw.getHeight(), Pixmap.Format.RGBA8888);
+            String lower = filename.toLowerCase();
+            boolean isBlackBg = lower.endsWith(".jpg") || lower.endsWith(".jpeg");
+            int w = raw.getWidth(), h = raw.getHeight();
 
-                for (int y = 0; y < raw.getHeight(); y++) {
-                    for (int x = 0; x < raw.getWidth(); x++) {
-                        int pixel = raw.getPixel(x, y);
-                        int r = (pixel >>> 24) & 0xff;
-                        int g = (pixel >>> 16) & 0xff;
-                        int b = (pixel >>> 8) & 0xff;
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    int pixel = raw.getPixel(x, y);
+                    int r = (pixel >>> 24) & 0xff;
+                    int g = (pixel >>> 16) & 0xff;
+                    int b = (pixel >>> 8) & 0xff;
+                    int a = pixel & 0xff;
 
-                        if (isBlackBg) {
-                            if (r < 24 && g < 24 && b < 24) {
-                                clean.drawPixel(x, y, 0x00000000);
-                            } else {
-                                clean.drawPixel(x, y, pixel);
-                            }
-                        } else {
-                            if (r > 240 && g > 240 && b > 240) {
-                                clean.drawPixel(x, y, 0x00000000);
-                            } else {
-                                clean.drawPixel(x, y, pixel);
+                    if (isBlackBg) {
+                        clean.drawPixel(x, y, (r < 24 && g < 24 && b < 24) ? 0 : pixel);
+                        continue;
+                    }
+
+                    if (a == 0) { clean.drawPixel(x, y, 0); continue; }
+
+                    // Alpha >= SOLID_ALPHA dianggap solid (sheet Meong alpha-nya 250-254, bukan 255)
+                    if (a >= SOLID_ALPHA) {
+                        // PNG lama tanpa alpha yang background-nya putih
+                        if (r > 240 && g > 240 && b > 240) { clean.drawPixel(x, y, 0); continue; }
+                        clean.drawPixel(x, y, pixel);
+                        continue;
+                    }
+
+                    // ---- Tepi semi-transparan: hilangkan fringe putih/abu terang ----
+                    if (a < 40) { clean.drawPixel(x, y, 0); continue; } // terlalu tipis, buang
+
+                    // Efek cyan (speed line dash) jangan diwarnai ulang, biar nggak jadi gelap
+                    if (b > r + 60 && g > r + 30) { clean.drawPixel(x, y, pixel); continue; }
+
+                    // Warnai ulang pakai rata-rata warna pixel opaque di sekitarnya (radius 2)
+                    int sr = 0, sg = 0, sb = 0, n = 0;
+                    for (int dy = -2; dy <= 2; dy++) {
+                        for (int dx = -2; dx <= 2; dx++) {
+                            int nx = x + dx, ny = y + dy;
+                            if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                            int p = raw.getPixel(nx, ny);
+                            if ((p & 0xff) >= SOLID_ALPHA) {
+                                sr += (p >>> 24) & 0xff;
+                                sg += (p >>> 16) & 0xff;
+                                sb += (p >>> 8) & 0xff;
+                                n++;
                             }
                         }
                     }
+                    if (n > 0) {
+                        r = sr / n; g = sg / n; b = sb / n;
+                    } else {
+                        // Tepi tipis tanpa tetangga opaque (mis. gagang gada): gelapkan saja
+                        r = (int) (r * 0.45f); g = (int) (g * 0.45f); b = (int) (b * 0.45f);
+                    }
+                    clean.drawPixel(x, y, (r << 24) | (g << 16) | (b << 8) | a);
                 }
-                raw.dispose();
-                texture = new Texture(clean);
-                clean.dispose();
             }
+            raw.dispose();
 
+            Texture texture = new Texture(clean);
             texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+            clean.dispose();
             textureMap.put(filename, texture);
             return texture;
         }
@@ -139,6 +168,26 @@ public class AssetManager {
                 for (int c = 0; c < cols; c++) {
                     frames[index++] = grid[r][c];
                 }
+            }
+            Animation<TextureRegion> anim = new Animation<>(frameDuration, frames);
+            anim.setPlayMode(playMode);
+            animationMap.put(key, anim);
+            frameMap.put(key, frames);
+            textureRegionMap.put(key, frames[0]);
+        }
+    }
+
+    /**
+     * Daftarkan animasi dari sheet yang frame-nya TIDAK sama lebar (dipakai apa adanya, tanpa diubah).
+     * rects[i] = {x, y, lebar, tinggi} dalam px sheet, dari kiri-atas.
+     */
+    public void registerRegionAnimation(String key, String filename, int[][] rects,
+                                        float frameDuration, Animation.PlayMode playMode) {
+        Texture tex = loadTexture(filename);
+        if (tex != null) {
+            TextureRegion[] frames = new TextureRegion[rects.length];
+            for (int i = 0; i < rects.length; i++) {
+                frames[i] = new TextureRegion(tex, rects[i][0], rects[i][1], rects[i][2], rects[i][3]);
             }
             Animation<TextureRegion> anim = new Animation<>(frameDuration, frames);
             anim.setPlayMode(playMode);
@@ -243,33 +292,6 @@ public class AssetManager {
         }
     }
 
-    public void registerFrameRangeAnimation(String key, String filename, int totalRows, int totalCols,
-                                            int startIndex, int endIndex, float frameDuration,
-                                            Animation.PlayMode playMode) {
-        Texture tex = loadTexture(filename);
-        if (tex != null) {
-            int tileWidth = tex.getWidth() / totalCols;
-            int tileHeight = tex.getHeight() / totalRows;
-            TextureRegion[][] grid = TextureRegion.split(tex, tileWidth, tileHeight);
-            int total = totalRows * totalCols;
-            int clampedStart = Math.max(0, startIndex);
-            int clampedEnd = Math.min(total - 1, endIndex);
-            if (clampedEnd >= clampedStart) {
-                int count = clampedEnd - clampedStart + 1;
-                TextureRegion[] frames = new TextureRegion[count];
-                for (int i = 0; i < count; i++) {
-                    int idx = clampedStart + i;
-                    frames[i] = grid[idx / totalCols][idx % totalCols];
-                }
-                Animation<TextureRegion> anim = new Animation<>(frameDuration, frames);
-                anim.setPlayMode(playMode);
-                animationMap.put(key, anim);
-                frameMap.put(key, frames);
-                textureRegionMap.put(key, frames[0]);
-            }
-        }
-    }
-
     public TextureRegion getTextureRegion(String key) { return textureRegionMap.get(key); }
     public TextureRegion getRegion(String key) { return getTextureRegion(key); }
     public Animation<TextureRegion> getAnimation(String key) { return animationMap.get(key); }
@@ -277,11 +299,44 @@ public class AssetManager {
 
     // ---------- Init semua aset ----------
 
+    /** Memuat texture apa adanya (tanpa menghapus background) untuk sheet yang sudah transparan. */
+    public Texture loadRawTexture(String filename) {
+        if (textureMap.containsKey(filename)) return textureMap.get(filename);
+        if (Gdx.files != null && Gdx.files.internal(filename).exists()) {
+            Texture texture = new Texture(Gdx.files.internal(filename));
+            textureMap.put(filename, texture);
+            return texture;
+        }
+        return null;
+    }
+
+    /** Sprite proyektil. Shuriken diambil dari sheet 64x64 (desain 4 bilah melengkung di kiri atas). */
+    public void registerProjectileSprites() {
+        Texture sheet = loadRawTexture("projectiles/shuriken_sheet.png");
+        if (sheet != null) {
+            // Potongan (x, y, w, h). Untuk mencoba desain lain di sheet, cukup ubah empat angka ini.
+            textureRegionMap.put("Shuriken", new TextureRegion(sheet, 1, 1, 19, 19)); // bintang utuh 19x19, ujung bilah 9.85 px dari tengah
+        } else if (Gdx.app != null) {
+            Gdx.app.error("AssetManager", "File projectiles/shuriken_sheet.png tidak ditemukan di folder assets/!");
+        }
+    }
+
     public void init() {
         // ---- PLAYER (Si Meong Custom Sheets) ----
         registerMultiRowAnimation("Meong_Idle",  "Si Meong/Meong_Idle.png",   2, 6, 0, 0, 0.12f, Animation.PlayMode.LOOP);
         registerMultiRowAnimation("Meong_Run",   "Si Meong/Meong_Run.png",    2, 6, 0, 0, 0.09f, Animation.PlayMode.LOOP);
         registerMultiRowAnimation("Meong_Dash",  "Si Meong/Meong_Dash.png",   1, 4, 0, 0, 0.055f, Animation.PlayMode.NORMAL);
+        // Monk Dash (efek cyan) -> dipakai setelah Forgotten Temple clear. Ukuran sel sama dengan Idle/Dash biasa.
+        // Sheet 1069x597 dipakai apa adanya; 5 frame beda lebar -> dipotong manual {x, y, w, h}.
+        registerRegionAnimation("Meong_MonkDash", "Si Meong/Meong_MonkDash.png", new int[][] {
+            {   0, 0, 188, 597 },
+            { 188, 0, 211, 597 },
+            { 399, 0, 233, 597 },
+            { 632, 0, 251, 597 },
+            { 883, 0, 186, 597 }
+        }, 0.055f, Animation.PlayMode.NORMAL);
+        // Seismic Slam: 2 baris x 4 kolom (sel 288x288). Frame dipilih manual dari SeismicSlamState.getSlamFrame().
+        registerMultiRowAnimation("Meong_Slam",  "Si Meong/Meong_SeismicSlam.png", 2, 4, 0, 1, 0.08f, Animation.PlayMode.NORMAL);
         registerMultiRowAnimation("Meong_Light", "Si Meong/Meong_Attack.png", 5, 5, 0, 1, 0.04f, Animation.PlayMode.NORMAL);
         registerMultiRowAnimation("Meong_Heavy", "Si Meong/Meong_Attack.png", 5, 5, 2, 3, 0.06f, Animation.PlayMode.NORMAL);
 
@@ -301,27 +356,136 @@ public class AssetManager {
         // ---- ENEMY: TempleMonk / Corrupted Monk (Dog Skull High-Res) ----
         // Semua sheet monk memakai SEL SERAGAM 276x208 px (badan di tengah sel, kaki di baris ke-196),
         // jadi idle / walk / attack / dash otomatis berukuran sama saat digambar.
-        registerGridRowAnimation("monk_idle",   "Monk/CorruptedMonk_Idle.png",   1, 7, 0, 7, 0.13f, Animation.PlayMode.LOOP);      // 7 frame (1x7)
-        registerMultiRowAnimation("monk_walk",  "Monk/CorruptedMonk_Walk.png",   3, 5, 0, 2, 0.07f, Animation.PlayMode.LOOP);      // 15 frame (3 baris x 5 kolom)
-        registerGridRowAnimation("monk_attack", "Monk/CorruptedMonk_Attack.png", 2, 4, 0, 4, 0.09f, Animation.PlayMode.NORMAL);    // 4 frame tusukan (baris 1)
-        registerGridRowAnimation("monk_dash",   "Monk/CorruptedMonk_Attack.png", 2, 4, 1, 3, 0.08f, Animation.PlayMode.NORMAL);    // 3 frame lunge/dash (baris 2)
+        registerGridRowAnimation("monk_idle",   "Enemies/Monk/CorruptedMonk_Idle.png",   1, 7, 0, 7, 0.13f, Animation.PlayMode.LOOP);      // 7 frame (1x7)
+        registerMultiRowAnimation("monk_walk",  "Enemies/Monk/CorruptedMonk_Walk.png",   3, 5, 0, 2, 0.07f, Animation.PlayMode.LOOP);      // 15 frame (3 baris x 5 kolom)
+        registerGridRowAnimation("monk_attack", "Enemies/Monk/CorruptedMonk_Attack.png", 2, 4, 0, 4, 0.09f, Animation.PlayMode.NORMAL);    // 4 frame tusukan (baris 1)
+        registerGridRowAnimation("monk_dash",   "Enemies/Monk/CorruptedMonk_Attack.png", 2, 4, 1, 3, 0.08f, Animation.PlayMode.NORMAL);    // 3 frame lunge/dash (baris 2)
 
-        // ---- ENEMY: ForgeBrute ----
-        registerAnimationFromSheet("brute_idle",   "sprites/forge_brute.png", 48, 60, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);
-        registerAnimationFromSheet("brute_walk",   "sprites/forge_brute.png", 48, 60, 1, 0, 6, 0.12f, Animation.PlayMode.LOOP);
-        registerAnimationFromSheet("brute_windup", "sprites/forge_brute.png", 48, 60, 2, 0, 3, 0.20f, Animation.PlayMode.NORMAL);
-        registerAnimationFromSheet("brute_slam",   "sprites/forge_brute.png", 48, 60, 3, 0, 3, 0.08f, Animation.PlayMode.NORMAL);
+        // ---- ENEMY: Shadow Ninja / Bull Ninja ----
+        // Semua sheet ninja memakai SEL SERAGAM 92x76 px (badan di tengah sel, kaki di baris ke-72),
+        // jadi idle / attack / roll / run otomatis berukuran sama saat digambar.
+        registerMultiRowAnimation("ninja_idle",   "Enemies/Ninja/BullNinja_Idle.png",   3, 4, 0, 2, 0.10f, Animation.PlayMode.LOOP);     // 12 frame (3 baris x 4 kolom)
+        registerGridRowAnimation("ninja_attack",  "Enemies/Ninja/BullNinja_Attack.png", 1, 10, 0, 10, 0.06f, Animation.PlayMode.NORMAL); // 10 frame lempar shuriken (1x10)
+        registerMultiRowAnimation("ninja_roll",   "Enemies/Ninja/BullNinja_Roll.png",   4, 4, 0, 3, 0.03f, Animation.PlayMode.NORMAL);   // 16 frame guling (4x4) = 0.48 detik
+        registerMultiRowAnimation("ninja_walk",   "Enemies/Ninja/BullNinja_Run.png",    2, 4, 0, 1, 0.07f, Animation.PlayMode.LOOP);     // lari: 8 frame (2 baris x 4 kolom)
 
-        // ---- ENEMY: ShieldBulwark (Armored Rhino — 3x4 uniform 320x320 sheets) ----
-        registerMultiRowAnimation("bulwark_idle",       "ShieldBulwark/ShieldBulwark_Idle.png",   3, 4, 0, 2, 0.11f,  Animation.PlayMode.LOOP);
-        registerMultiRowAnimation("bulwark_walk",       "ShieldBulwark/ShieldBulwark_Walk.png",   3, 4, 0, 2, 0.09f,  Animation.PlayMode.LOOP);
-        registerFrameRangeAnimation("bulwark_windup",   "ShieldBulwark/ShieldBulwark_Attack.png", 3, 4, 0, 4,  0.16f,  Animation.PlayMode.NORMAL);
-        registerFrameRangeAnimation("bulwark_bash",     "ShieldBulwark/ShieldBulwark_Attack.png", 3, 4, 5, 7,  0.115f, Animation.PlayMode.NORMAL);
-        registerFrameRangeAnimation("bulwark_recovery", "ShieldBulwark/ShieldBulwark_Attack.png", 3, 4, 8, 11, 0.125f, Animation.PlayMode.NORMAL);
+        // ---- ENEMY: Diving Harpy ----
+        // Sheet 3x3 (8 frame, sel kanan-bawah kosong). Kepala selalu di titik yang sama di tiap sel,
+        // jadi pergantian frame tidak membuat sprite goyang.
+        //  baris 0: sayap terangkat | baris 1: sayap ke tengah / turun | baris 2: miring (meluncur)
+        // harpy_fly  : siklus kepak, dipakai saat melayang & naik kembali
+        registerCoordAnimation("harpy_fly", "Enemies/Harpy/DivingHarpy_Fly.png", 3, 3,
+            new int[][] { {0,1}, {0,2}, {1,0}, {1,1}, {1,2}, {1,1}, {1,0}, {0,2} },
+            0.09f, Animation.PlayMode.LOOP);
+        // harpy_dive : pose miring meluncur, dipakai saat menukik ke pemain
+        registerCoordAnimation("harpy_dive", "Enemies/Harpy/DivingHarpy_Fly.png", 3, 3,
+            new int[][] { {2,0}, {2,1} },
+            0.07f, Animation.PlayMode.LOOP);
 
-        // ---- ENEMY: Spire caster ----
-        registerAnimationFromSheet("pyromancer_idle",   "sprites/pyromancer.png", 30, 48, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);
-        registerAnimationFromSheet("pyromancer_cast",   "sprites/pyromancer.png", 30, 48, 1, 0, 4, 0.10f, Animation.PlayMode.NORMAL);
+        // ---- BOSS: Fallen Abbot (Forgotten Temple) ----
+        // Sel 384x384, badan di tengah sel, telapak kaki 24 px dari bawah sel. Baru ada idle;
+        // serangan sementara memakai idle + efek dari kode (lihat GameScreen.drawAbbotSprite).
+        registerMultiRowAnimation("abbot_idle", "Enemies/Abbot/FallenAbbot_Idle.png", 2, 4, 0, 1, 0.12f, Animation.PlayMode.LOOP); // 8 frame
+        // Intro saat bangun (1.6 dtk): jongkok -> bangkit -> mengaum -> mengepal; berhenti di frame terakhir
+        registerMultiRowAnimation("abbot_awaken", "Enemies/Abbot/FallenAbbot_Awaken.png", 1, 4, 0, 0, 0.35f, Animation.PlayMode.NORMAL);
+        // Ganti fase (1.2 dtk): api membesar sampai seluruh badan terbakar
+        registerMultiRowAnimation("abbot_phase", "Enemies/Abbot/FallenAbbot_PhaseShift.png", 1, 4, 0, 0, 0.27f, Animation.PlayMode.NORMAL);
+        // Jalan: 8 frame loop (sel 384x384) = 4 pose langkah x 2 variasi api, jadi api berkobar 2x lebih cepat dari langkah
+        registerMultiRowAnimation("abbot_walk", "Enemies/Abbot/FallenAbbot_Walk.png", 1, 8, 0, 0, 0.085f, Animation.PlayMode.LOOP);
+        // Sheet serangan: frame dipilih manual di GameScreen.drawAbbotSprite berdasarkan fase hitbox.
+        // Semua sel tinggi 384, badan di tengah sel, kaki di garis yang sama dengan idle.
+        registerMultiRowAnimation("abbot_combo",  "Enemies/Abbot/FallenAbbot_Combo.png",  1, 8, 0, 0, 0.10f, Animation.PlayMode.NORMAL); // sel 768
+        registerMultiRowAnimation("abbot_palm",   "Enemies/Abbot/FallenAbbot_Palm.png",   1, 7, 0, 0, 0.10f, Animation.PlayMode.NORMAL); // sel 1152; frame 6 = pose dorong telapak tanpa api
+        // Api semburan Flame Palm (terpisah dari badan supaya bisa diputar ke arah pemain). Titik telapak = (75, 95) dari kiri-atas
+        registerMultiRowAnimation("abbot_flame_beam", "Enemies/Abbot/FallenAbbot_FlameBeam.png", 1, 1, 0, 0, 1f, Animation.PlayMode.NORMAL);
+        registerMultiRowAnimation("abbot_charge", "Enemies/Abbot/FallenAbbot_Charge.png", 1, 6, 0, 0, 0.10f, Animation.PlayMode.NORMAL); // sel 768
+        registerMultiRowAnimation("abbot_pillar", "Enemies/Abbot/FallenAbbot_Pillar.png", 1, 8, 0, 0, 0.10f, Animation.PlayMode.NORMAL); // sel 768
+        // VFX Fallen Abbot (dari background hitam, sudah transparan)
+        registerMultiRowAnimation("vfx_pillar", "Enemies/Abbot/FallenAbbot_FirePillar.png", 1, 8, 0, 0, 0.10f, Animation.PlayMode.NORMAL); // sel 96x336
+        registerMultiRowAnimation("vfx_wave",   "Enemies/Abbot/FallenAbbot_FireWave.png",   1, 4, 0, 0, 0.08f, Animation.PlayMode.LOOP);   // sel 112x64, merayap ke kanan
+        registerMultiRowAnimation("vfx_impact", "Enemies/Abbot/FallenAbbot_Impact.png",     1, 5, 0, 0, 0.09f, Animation.PlayMode.NORMAL); // sel 208x144
+        // Terpukul: 0 kena, 1 terpental + debu, 2-3 berlutut, 4 menopang tanah, 5 bangkit, 6 kuda-kuda.
+        // Dipakai untuk stagger (semua frame) dan kematian (0-3 lalu memudar).
+        registerMultiRowAnimation("abbot_hurt",   "Enemies/Abbot/FallenAbbot_Hurt.png",   1, 7, 0, 0, 0.10f, Animation.PlayMode.NORMAL); // sel 768
+
+        // ---- PROJECTILE: Shuriken (sheet sudah transparan, jadi dimuat tanpa penghapusan background) ----
+        registerProjectileSprites();
+
+        // ---- ENEMY: ForgeBrute (Lionhead Blacksmith) ----
+        // Semua sheet Lionhead memakai SEL SERAGAM 247x172 px: tengah badan di kolom 85, kaki di baris 163.
+        registerMultiRowAnimation("lion_idle",   "Enemies/Lionhead/Lionhead_Idle.png",   2, 5, 0, 1, 0.12f, Animation.PlayMode.LOOP);   // 10 frame
+        registerMultiRowAnimation("lion_walk",   "Enemies/Lionhead/Lionhead_Walk.png",   2, 6, 0, 1, 0.09f, Animation.PlayMode.LOOP);   // 12 frame
+        // 28 frame: 0..10 ancang-ancang, 11..27 hantam tanah + bangkit. Frame dipilih dari fase hitbox serangan.
+        registerMultiRowAnimation("lion_attack", "Enemies/Lionhead/Lionhead_Attack.png", 4, 7, 0, 3, 0.06f, Animation.PlayMode.NORMAL);
+
+        // ---- BOSS: Rootwarden (Overgrown Spire) ----
+        // Sel 224x224 px: tengah badan di kolom 112, kaki di baris 213.
+        // Idle 6 frame dimainkan bolak-balik (napas naik lalu turun, cahaya Frost Heart ikut berdenyut).
+        registerGridRowAnimation("root_idle", "Enemies/Rootwarden/Rootwarden_Idle.png", 1, 6, 0, 6, 0.14f, Animation.PlayMode.LOOP_PINGPONG);
+        // Root Lash 12 frame (sel sama 224x224). 0-2 ancang-ancang A, 3-4 sabetan A, 5 pulih A,
+        // 6-7 ancang-ancang B, 8-9 sabetan B, 10-11 pulih B. Frame dipilih dari fase hitbox di GameScreen.
+        registerGridRowAnimation("root_lash", "Enemies/Rootwarden/Rootwarden_RootLash.png", 1, 12, 0, 12, 0.1f, Animation.PlayMode.NORMAL);
+        // Ground Slam 12 frame, sel LEBAR 320x224 (badan tetap di kolom 112, kaki baris 213; sisa ruang untuk akar & debu).
+        // 0-3 angkat kepalan, 4 menghantam turun, 5 benturan, 6-8 kepalan di tanah + akar merambat, 9-11 bangkit.
+        registerGridRowAnimation("root_slam", "Enemies/Rootwarden/Rootwarden_GroundSlam.png", 1, 12, 0, 12, 0.1f, Animation.PlayMode.NORMAL);
+        // Frost Cast 10 frame, sel lebar 320x224 (badan kolom 112, kaki baris 213).
+        // 0-5 Frost Heart mengumpulkan es, 6 melepaskan ledakan es dari telapak, 7 serpihan jatuh, 8-9 kembali berdiri.
+        registerGridRowAnimation("root_frost", "Enemies/Rootwarden/Rootwarden_FrostCast.png", 1, 10, 0, 10, 0.1f, Animation.PlayMode.NORMAL);
+        // Take Root 7 frame, sel LEBAR 384x224 dengan badan di kolom 160 (akar menyebar ke dua sisi), kaki baris 213.
+        // Berdiri -> akar tumbuh dari kaki -> tertanam dengan Frost Heart menyala. Frame terakhir dipakai saat tertanam;
+        // dibalik cepat saat akarnya dicabut paksa (rentan).
+        registerGridRowAnimation("root_take", "Enemies/Rootwarden/Rootwarden_TakeRoot.png", 1, 7, 0, 7, 0.14f, Animation.PlayMode.NORMAL);
+        // Stagger 1 frame (berlutut, kepala tertunduk, Frost Heart redup) dipakai selama pusing setelah akar dicabut.
+        registerGridRowAnimation("root_stagger", "Enemies/Rootwarden/Rootwarden_Stagger.png", 1, 1, 0, 1, 1f, Animation.PlayMode.NORMAL);
+        // Death 7 frame, sel lebar 320x224: berlutut -> retak -> hancur jadi tumpukan kayu -> Frost Heart muncul
+        // -> (frame 6) tumpukan kayu kering tanpa orb, tetap tergeletak. Orb-nya lalu menjadi RewardOrbPickup.
+        registerGridRowAnimation("root_death", "Enemies/Rootwarden/Rootwarden_Death.png", 1, 7, 0, 7, 0.25f, Animation.PlayMode.NORMAL);
+        // Sprite Frost Heart (hadiah yang diambil pemain)
+        registerGridRowAnimation("root_heart", "Enemies/Rootwarden/Rootwarden_FrostHeart.png", 1, 1, 0, 1, 1f, Animation.PlayMode.NORMAL);
+        // ---- VFX Rootwarden (semua disimpan 2x ukuran game, digambar dengan skala ~0.5) ----
+        registerGridRowAnimation("vfx_thorn", "Enemies/Rootwarden/Vfx_Thorn.png", 1, 8, 0, 8, 0.1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("vfx_bramble", "Enemies/Rootwarden/Vfx_Bramble.png", 1, 8, 0, 8, 0.1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("vfx_log", "Enemies/Rootwarden/Vfx_Log.png", 1, 8, 0, 8, 0.1f, Animation.PlayMode.NORMAL);
+        // Falling Canopy: bayangan saja (5 frame) + batang kayu tunggal yang dijatuhkan lewat kode dari atas layar
+        registerGridRowAnimation("vfx_logshadow", "Enemies/Rootwarden/Vfx_LogShadow.png", 1, 5, 0, 5, 0.1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("vfx_logfall", "Enemies/Rootwarden/Vfx_LogFall.png", 1, 1, 0, 1, 1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("vfx_rootnode", "Enemies/Rootwarden/Vfx_RootNode.png", 1, 8, 0, 8, 0.1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("vfx_frostorb", "Enemies/Rootwarden/Vfx_FrostOrb.png", 1, 6, 0, 6, 0.07f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("vfx_heart", "Enemies/Rootwarden/Vfx_FrostHeart.png", 1, 6, 0, 6, 0.12f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("vfx_cata", "Enemies/Rootwarden/Vfx_Cataclysm.png", 1, 8, 0, 8, 0.1f, Animation.PlayMode.NORMAL);
+        registerGridRowAnimation("vfx_frostfield", "Enemies/Rootwarden/Vfx_FrostField.png", 1, 6, 0, 6, 0.1f, Animation.PlayMode.NORMAL);
+        // Walk 12 frame (gerak kaki mengikuti patokan Lionhead), postur bungkuk sama dengan idle, dada sejajar idle.
+        // 0,2 dtk per frame: telapak yang menapak bergeser kira-kira sejauh langkah boss (kecepatan 80).
+        registerGridRowAnimation("root_walk", "Enemies/Rootwarden/Rootwarden_Walk.png", 1, 12, 0, 12, 0.2f, Animation.PlayMode.LOOP);
+
+        // ---- ENEMY: SlagHurler (Golem Lava) + proyektil ----
+        // Sel badan 180x130 px: tengah badan di kolom 75, kaki di baris 125.
+        registerGridRowAnimation("slag_idle",   "Enemies/SlagHurler/SlagHurler_Idle.png",   1, 5, 0, 5, 0.12f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("slag_walk",   "Enemies/SlagHurler/SlagHurler_Walk.png",   1, 12, 0, 12, 0.08f, Animation.PlayMode.LOOP);
+        // 0..1 ancang-ancang, 2..3 muntah lava, 4 bangkit
+        registerGridRowAnimation("slag_attack", "Enemies/SlagHurler/SlagHurler_Attack.png", 1, 5, 0, 5, 0.12f, Animation.PlayMode.NORMAL);
+        // Bola lava terbang (sel 140x60, pusat bola di 100,30) dan ledakannya (sel 100x100)
+        registerGridRowAnimation("slag_proj",   "Enemies/SlagHurler/SlagHurler_Projectile.png", 1, 7, 0, 7, 0.07f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("slag_impact", "Enemies/SlagHurler/SlagHurler_Impact.png",     1, 8, 0, 8, 0.06f, Animation.PlayMode.NORMAL);
+
+        // ---- ENEMY: ShieldBulwark ----
+        // Rhino + perisai menara. Tiga sheet 4 kolom x 3 baris (12 frame), SEL SERAGAM 173x159 dengan titik
+        // kaki/badan yang sama di semua frame (jadi nggak goyang saat ganti animasi).
+        registerMultiRowAnimation("bulwark_idle",   "Enemies/ShieldBulwark/ShieldBulwark_Idle.png",   3, 4, 0, 2, 0.12f, Animation.PlayMode.LOOP);   // 12 frame, jaga diri (asap cerobong bergerak)
+        registerMultiRowAnimation("bulwark_walk",   "Enemies/ShieldBulwark/ShieldBulwark_Walk.png",   3, 4, 0, 2, 0.08f, Animation.PlayMode.LOOP);   // 12 frame, melangkah dengan perisai terangkat
+        // Attack: frame dipilih manual oleh Main mengikuti fase ShieldBulwark
+        //   0-4 WINDUP (perisai turun, pedang naik) | 5-7 BASH (tebasan api) | 8-11 RECOVERY (balik jaga)
+        registerMultiRowAnimation("bulwark_attack", "Enemies/ShieldBulwark/ShieldBulwark_Attack.png", 3, 4, 0, 2, 0.08f, Animation.PlayMode.NORMAL);
+
+        // ---- ENEMY: Pyromancer -> Nature Wizard (penyihir hutan melayang) ----
+        // Tiga sheet badan 1x6, SEL SERAGAM 256x256, tengah badan di (118, 130) di semua frame.
+        registerGridRowAnimation("wiz_idle", "Enemies/NatureWizard/NatureWizard_Idle.png", 1, 6, 0, 6, 0.12f, Animation.PlayMode.LOOP);   // melayang diam
+        registerGridRowAnimation("wiz_fly",  "Enemies/NatureWizard/NatureWizard_Fly.png",  1, 6, 0, 6, 0.10f, Animation.PlayMode.LOOP);   // melayang maju/mundur
+        // Cast: frame dipilih manual oleh Main dari progres Pyromancer
+        //   0-3 CHARGE (orb membesar di tangan) | 4-5 RECOVER (orb sudah lepas jadi proyektil)
+        registerGridRowAnimation("wiz_cast", "Enemies/NatureWizard/NatureWizard_Cast.png", 1, 6, 0, 6, 0.10f, Animation.PlayMode.NORMAL);
+        // Orb terbang (sel 64x64, pusat bola di 40,33, ekor energi ke kiri -> diputar sesuai arah terbang)
+        registerGridRowAnimation("wiz_orb",  "Enemies/NatureWizard/NatureWizard_Orb.png",  1, 6, 0, 6, 0.07f, Animation.PlayMode.LOOP);
 
         // ---- ENEMY: RootWeaver ----
         registerAnimationFromSheet("rootweaver_idle",    "sprites/root_weaver.png", 34, 54, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);

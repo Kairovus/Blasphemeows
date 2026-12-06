@@ -1,133 +1,93 @@
 package com.Blasphemeows.enemy;
 
+import com.Blasphemeows.combat.Hitbox;
+import com.Blasphemeows.enemy.ai.ApproachState;
+import com.Blasphemeows.enemy.ai.ChaseMovement;
+import com.Blasphemeows.enemy.ai.MeleeHitboxAction;
 import com.Blasphemeows.player.Player;
 
 /**
- * Branch 2: Ashen Foundry - Special Enemy
- * ShieldBulwark:
- * Wields a colossal iron tower shield that completely negates all attacks from the front.
- * Mechanics:
- * - Impervious to frontal strikes while guarded.
- * - When winding up to attack, a vulnerability window opens ('isVulnerableWindow = true').
- * - If struck by a Heavy Attack (e.g. Greatsword Heavy) during this window,
- *   his stance is shattered and he is STUNNED for 1.0 second, leaving him wide open for free damage!
+ * Ashen Foundry - Special Enemy.
+ * Perisai menahan semua serangan dari depan. Saat Bulwark bersiap menghantam (shield bash) terbuka
+ * vulnerability window; Heavy Attack yang mengenainya di jendela itu menghancurkan guard dan membuatnya
+ * stagger selama 1 detik, di mana serangan dari depan kembali bisa melukainya.
+ *
+ * State : Guard (Approach) -> Bash (Opening -> Strike -> Recovery) -> Guard; Staggered saat guard pecah
+ * Strategy: ChaseMovement + MeleeHitboxAction (membuka vulnerability window pada fase startup)
  */
 public class ShieldBulwark extends Enemy {
-    private enum ActionPhase { GUARDING, WINDUP, BASH, RECOVERY }
-    private ActionPhase phase = ActionPhase.GUARDING;
-    private float phaseTimer = 0f;
-    private final float bashCooldown = 3.5f;
-    private float cooldownTimer = 0f;
-    private boolean moving = false;
+    public static final String STATE_BASH = "Bulwark Shield Bash";
+
+    private boolean staggered;
 
     public ShieldBulwark(float x, float y) {
         super("Shield Bulwark", x, y, 44f, 56f, 180, 50f);
         this.hasFrontShield = true;
-        this.xpReward = 5; // Special enemy reward
+        this.xpReward = 5;
         this.scoreType = com.Blasphemeows.score.EnemyScoreType.SPECIAL_REGIONAL;
+
+        ApproachState guard = new ApproachState("Bulwark Guard", new ChaseMovement(50f));
+        guard.addOption(new MeleeHitboxAction(50f, 40f, 26f, 60f, 50f, 0f, 0.80f, 0.35f, 0.50f, 3.5f, true),
+                STATE_BASH);
+        stateMachine.start(this, guard);
     }
 
     @Override
     public void update(float delta, Player player) {
-        updateStatusEffects(delta);
-        if (!isAlive() || player == null) return;
-
-        // If stunned or frozen, vulnerability window and shield are deactivated for free damage!
-        if (isStunnedOrFrozen()) {
+        super.update(delta, player);
+        if (staggered && !isStunnedOrFrozen()) {
+            staggered = false;
             isVulnerableWindow = false;
-            telegraphingAttack = false;
-            moving = false;
-            phase = ActionPhase.GUARDING;
-            phaseTimer = 0f;
-            clearAttackHitbox();
-            return;
         }
+    }
 
-        facingRight = player.getX() > x;
-        float distToPlayer = Math.abs(player.getX() - x);
-        phaseTimer += delta;
-        moving = false;
-
-        switch (phase) {
-            case GUARDING:
-                isVulnerableWindow = false;
-                hasFrontShield = true;
-                cooldownTimer += delta;
-                clearAttackHitbox();
-
-                // Move slowly towards player with shield raised
-                if (distToPlayer > 50f) {
-                    x += (facingRight ? 1f : -1f) * moveSpeed * delta;
-                    moving = true;
-                } else if (cooldownTimer >= bashCooldown) {
-                    // Enter attack window!
-                    phase = ActionPhase.WINDUP;
-                    phaseTimer = 0f;
-                    cooldownTimer = 0f;
-                    isVulnerableWindow = true; // Staggerable by heavy attack!
-
-                    float hbW = 60f;
-                    float hbH = 50f;
-                    float hbX = facingRight ? (x + width) : (x - hbW);
-                    currentAttackHitbox = new com.Blasphemeows.combat.Hitbox(hbX, y, hbW, hbH, 26f, 0.8f, 0.35f, 0.5f, false);
-                    System.out.println("⚠️ [Shield Bulwark] LOWERING SHIELD FOR BASH! (Vulnerable Window OPEN: Hit with Heavy Attack!)");
-                }
-                break;
-
-            case WINDUP:
-                // Vulnerability window lasts 0.8 seconds
-                isVulnerableWindow = true;
-                if (currentAttackHitbox != null) {
-                    float hbX = facingRight ? (x + width) : (x - currentAttackHitbox.getWidth());
-                    currentAttackHitbox.setPosition(hbX, y);
-                    currentAttackHitbox.update(delta);
-                }
-                if (phaseTimer >= 0.8f) {
-                    isVulnerableWindow = false;
-                    phase = ActionPhase.BASH;
-                    phaseTimer = 0f;
-                    System.out.println("🛡️💥 [Shield Bulwark] SHIELD BASH EXECUTED!");
-                    if (distToPlayer < 65f && !player.isInvincible()) {
-                        player.takeDamage(26);
-                    }
-                }
-                break;
-
-            case BASH:
-                if (currentAttackHitbox != null) {
-                    currentAttackHitbox.update(delta);
-                }
-                if (phaseTimer >= 0.35f) {
-                    phase = ActionPhase.RECOVERY;
-                    phaseTimer = 0f;
-                    clearAttackHitbox();
-                }
-                break;
-
-            case RECOVERY:
-                if (phaseTimer >= 0.5f) {
-                    phase = ActionPhase.GUARDING;
-                    phaseTimer = 0f;
-                    hasFrontShield = true;
-                }
-                break;
-        }
-        telegraphingAttack = phase == ActionPhase.WINDUP;
+    /** Guard pecah/membeku: perisai tidak lagi menahan, jendela serangan terbuka selama stun. */
+    @Override
+    protected void onInterrupted(float delta) {
+        super.onInterrupted(delta);
+        staggered = true;
+        isVulnerableWindow = true;
     }
 
     public boolean isInVulnerableWindow() {
         return isVulnerableWindow;
     }
 
-    public String getActionPhaseName() {
-        return phase.name();
+    public boolean isStaggered() {
+        return staggered;
     }
 
-    public float getPhaseTimer() {
-        return phaseTimer;
+    private boolean hasActiveBashHitbox() {
+        return STATE_BASH.equals(getStateName()) && currentAttackHitbox != null && !currentAttackHitbox.isFinished();
     }
 
-    public boolean isMoving() {
-        return moving;
+    /** True saat perisai diturunkan & pedang diangkat (jendela vulnerable 0.8 dtk). */
+    public boolean isWindingUp() {
+        return hasActiveBashHitbox() && currentAttackHitbox.getCurrentPhase() == Hitbox.Phase.STARTUP;
+    }
+
+    /** True saat tebasan/bash sedang berlangsung (0.35 dtk). */
+    public boolean isBashing() {
+        return hasActiveBashHitbox() && currentAttackHitbox.getCurrentPhase() == Hitbox.Phase.ACTIVE;
+    }
+
+    /** True saat pemulihan setelah bash (0.5 dtk). */
+    public boolean isRecovering() {
+        return hasActiveBashHitbox() && currentAttackHitbox.getCurrentPhase() == Hitbox.Phase.RECOVERY;
+    }
+
+    /** 0..1 progres fase WINDUP. */
+    public float getWindupProgress() {
+        return isWindingUp() ? currentAttackHitbox.getPhaseProgress() : 0f;
+    }
+
+    /** 0..1 progres fase BASH. */
+    public float getBashProgress() {
+        return isBashing() ? currentAttackHitbox.getPhaseProgress() : 0f;
+    }
+
+    /** 0..1 progres fase RECOVERY. */
+    public float getRecoverProgress() {
+        return isRecovering() ? currentAttackHitbox.getPhaseProgress() : 0f;
     }
 }

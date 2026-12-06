@@ -34,8 +34,9 @@ public class Wall {
         float currentX = player.getX();
         float currentY = player.getY();
 
+        boolean verticalOverlapAtPrev = previousY < top && previousY + playerHeight > bottom;
         boolean verticalOverlap = currentY < top && currentY + playerHeight > bottom;
-        if (verticalOverlap) {
+        if (verticalOverlapAtPrev && verticalOverlap) {
             if (currentX > previousX && previousX + playerWidth <= left && currentX + playerWidth > left) {
                 player.setX(left - playerWidth);
                 player.setVelocityX(0f);
@@ -56,11 +57,12 @@ public class Wall {
                 player.setVelocityY(0f);
                 return true;
             }
-            if (currentY < previousY && previousY >= top && currentY < top
+            if (currentY <= previousY && previousY >= top - 2f && currentY <= top
                     && player.getVelocityY() <= 0f) {
                 player.setY(top);
                 player.setVelocityY(0f);
                 player.setGrounded(true);
+                player.setStandingOnOneWay(false);
                 return true;
             }
         }
@@ -74,7 +76,7 @@ public class Wall {
             float horizontalPush = Math.min(pushLeft, pushRight);
             float verticalPush = Math.min(pushDown, pushUp);
 
-            if (horizontalPush < verticalPush) {
+            if (horizontalPush < verticalPush || (pushUp <= pushDown && player.getVelocityY() > 0f)) {
                 player.setX(pushLeft < pushRight ? left - playerWidth : right);
                 player.setVelocityX(0f);
             } else if (pushDown < pushUp) {
@@ -84,6 +86,7 @@ public class Wall {
                 player.setY(top);
                 player.setVelocityY(0f);
                 player.setGrounded(true);
+                player.setStandingOnOneWay(false);
             }
             return true;
         }

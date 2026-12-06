@@ -6,8 +6,8 @@ import com.Blasphemeows.player.Player;
 public class Terrain {
     /** Allow ~68° ramps (hub canyon / dais approaches) before treating as a wall. */
     private static final float MAX_WALKABLE_SLOPE = 2.5f;
-    private static final float SURFACE_TOLERANCE = 28f;
-    private static final float LAND_TOLERANCE = 12f;
+    private static final float GROUNDED_SNAP_TOLERANCE = 4f;
+    private static final float LAND_EPSILON = 2f;
     private final float[] points;
 
     /** Points are x/y pairs, ordered from left to right along the upper contour. */
@@ -43,31 +43,40 @@ public class Terrain {
         if (Float.isNaN(surfaceY)) return false;
 
         float y = player.getY();
+        float dx = centerX - previousCenterX;
         float slope = getSlope(centerX);
         boolean walkable = Math.abs(slope) <= MAX_WALKABLE_SLOPE;
+        float previousSurfaceY = getSurfaceY(previousCenterX);
 
-        boolean fallingOntoSurface = previousY >= surfaceY - LAND_TOLERANCE && y <= surfaceY
+        boolean aboveAtCurrent = previousY >= surfaceY - LAND_EPSILON;
+        boolean aboveContinuousSlope = !Float.isNaN(previousSurfaceY)
+                && previousY >= previousSurfaceY - LAND_EPSILON
+                && Math.abs(surfaceY - previousSurfaceY) <= Math.abs(dx) * MAX_WALKABLE_SLOPE + GROUNDED_SNAP_TOLERANCE;
+        boolean fallingOntoSurface = (aboveAtCurrent || aboveContinuousSlope) && y <= surfaceY
                 && player.getVelocityY() <= 0f;
         if (fallingOntoSurface && walkable) {
             player.setY(surfaceY);
             player.setVelocityY(0f);
             player.setGrounded(true);
+            player.setStandingOnOneWay(false);
             return true;
         }
 
-        float previousSurfaceY = getSurfaceY(previousCenterX);
-        boolean movingHorizontally = Math.abs(centerX - previousCenterX) > 0.001f;
-        boolean nearPreviousSurface = !Float.isNaN(previousSurfaceY)
-                && Math.abs(previousY - previousSurfaceY) <= SURFACE_TOLERANCE;
+        boolean movingHorizontally = Math.abs(dx) > 0.001f;
+        boolean nearPreviousSurface = player.wasGrounded()
+                && !Float.isNaN(previousSurfaceY)
+                && Math.abs(previousY - previousSurfaceY) <= GROUNDED_SNAP_TOLERANCE
+                && Math.abs(surfaceY - previousSurfaceY) <= Math.abs(dx) * MAX_WALKABLE_SLOPE + GROUNDED_SNAP_TOLERANCE;
         boolean continuingAlongSurface = nearPreviousSurface && player.getVelocityY() <= 0f
                 && (movingHorizontally || y <= surfaceY + 2f);
 
         if (continuingAlongSurface) {
             if (walkable) {
-                // Follow the contour exactly so steep ramps feel continuous.
+                // Follow the contour smoothly when grounded on a walkable ramp.
                 player.setY(surfaceY);
                 player.setVelocityY(0f);
                 player.setGrounded(true);
+                player.setStandingOnOneWay(false);
                 return true;
             }
             // Near-vertical face: block horizontal progress instead of climbing a wall.
@@ -75,12 +84,13 @@ public class Terrain {
             player.setVelocityX(0f);
             player.setVelocityY(0f);
             player.setGrounded(true);
+            player.setStandingOnOneWay(false);
             return true;
         }
 
-        // Filled body is solid: block walking into a cliff face from the side.
-        if (movingHorizontally && y < surfaceY - SURFACE_TOLERANCE
-                && previousY < surfaceY - SURFACE_TOLERANCE) {
+        // Filled body is solid: block moving into a cliff face from the side.
+        if (movingHorizontally && y < surfaceY - LAND_EPSILON
+                && previousY < surfaceY - LAND_EPSILON) {
             player.setX(previousX);
             player.setVelocityX(0f);
             return true;

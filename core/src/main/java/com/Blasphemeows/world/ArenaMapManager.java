@@ -285,9 +285,11 @@ public class ArenaMapManager implements Disposable {
         if (lower.equals("ranged") || lower.equals("enemy_ranged") || lower.startsWith("ranged_")) {
             return "ranged";
         }
-        if (lower.equals("special") || lower.equals("enemy_special") || lower.startsWith("special_")
-                || lower.equals("boss") || lower.equals("enemy_boss")) {
+        if (lower.equals("special") || lower.equals("enemy_special") || lower.startsWith("special_")) {
             return "special";
+        }
+        if (lower.equals("boss") || lower.equals("enemy_boss") || lower.startsWith("boss_")) {
+            return "boss";
         }
         return null;
     }
@@ -406,18 +408,9 @@ public class ArenaMapManager implements Disposable {
         mapRenderer.render(visibleTileLayerIndices);
     }
 
-    /** Resolves player collisions against all Tiled Collision objects (solid first, then one-way). */
+    /** Resolves player collisions against all Tiled Collision objects (axis-separated solid pass, then one-way). */
     public void resolveCollisions(Player player, float previousX, float previousY) {
-        for (PolygonCollider collider : colliders) {
-            if (!collider.isOneWay()) {
-                collider.resolveCollision(player, previousX, previousY);
-            }
-        }
-        for (PolygonCollider collider : colliders) {
-            if (collider.isOneWay()) {
-                collider.resolveCollision(player, previousX, previousY);
-            }
-        }
+        PolygonCollider.resolveAll(colliders, player, previousX, previousY);
     }
 
     /** Clamps the player strictly inside horizontal arena bounds and rescues them if they fall out. */
@@ -440,7 +433,7 @@ public class ArenaMapManager implements Disposable {
             player.setY(playerSpawnY);
             player.setVelocityX(0f);
             player.setVelocityY(0f);
-            player.getAttributes().notifyCombatLog("Fell out of " + region.getDisplayName() + ". Returned to spawn.");
+            player.getAttributes().notifyCombatLog("Out of Bounds - Respawn");
         }
     }
 

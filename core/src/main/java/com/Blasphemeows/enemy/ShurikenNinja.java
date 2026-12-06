@@ -1,67 +1,82 @@
 package com.Blasphemeows.enemy;
 
+import com.Blasphemeows.combat.Projectile;
+import com.Blasphemeows.enemy.ai.ApproachState;
+import com.Blasphemeows.enemy.ai.EvasiveDashAction;
+import com.Blasphemeows.enemy.ai.KeepDistanceMovement;
+import com.Blasphemeows.enemy.ai.ProjectileAction;
 import com.Blasphemeows.player.Player;
 
 /**
- * Branch 1: The Forgotten Temple - Ranged Enemy
- * ShurikenNinja: Keeps distance, throws shurikens, and executes evasive dashes when pressured.
+ * The Forgotten Temple - Ranged Enemy (Shadow Ninja / Bull Ninja).
+ * Menjaga jarak 140-260 px, melempar shuriken, dan berguling mundur bila pemain menekan terlalu dekat.
+ * Timing aksi disamakan dengan sprite sheet: lempar 10 frame x 0.06 s (shuriken lepas di frame ke-2),
+ * guling 16 frame x 0.03 s = 0.48 s sejauh 120 px.
+ *
+ * State : Reposition -> (Evade Roll | Throw) -> Reposition
+ * Strategy: KeepDistanceMovement + EvasiveDashAction + ProjectileAction
  */
 public class ShurikenNinja extends Enemy {
-    private float throwTimer = 0f;
-    private float throwWindup = 0f;
-    private final float throwInterval = 2.0f;
-    private float escapeDashTimer = 0f;
+    private static final String STATE_EVADE = "Ninja Evade";
+    private static final String STATE_THROW = "Ninja Throw";
+
+    private static final float ROLL_DURATION = 0.48f;
+    private static final float ROLL_DISTANCE = 120f;
+    private static final float THROW_RELEASE = 0.06f;
+    private static final float THROW_ANIM = 0.60f;
+
+    // Dibaca renderer untuk memilih animasi & arah hadap sprite
+    private boolean moving;
+    private float moveDir = 1f;
+    private float rollDir = 1f;
 
     public ShurikenNinja(float x, float y) {
-        super("Shuriken Ninja", x, y, 28f, 44f, 45, 95f);
+        super("Shadow Ninja", x, y, 28f, 44f, 45, 95f);
+
+        ApproachState reposition = new ApproachState("Ninja Reposition", new KeepDistanceMovement(140f, 260f));
+        reposition.addOption(new EvasiveDashAction(70f, ROLL_DISTANCE / ROLL_DURATION, ROLL_DURATION, 0f, 3.0f),
+                STATE_EVADE);
+        reposition.addOption(new ProjectileAction(Projectile.Type.SHURIKEN, 290f, 12f, 2.5f, 20f,
+                THROW_RELEASE, THROW_ANIM - THROW_RELEASE, 2.0f, 700f, false, 0f), STATE_THROW);
+        stateMachine.start(this, reposition);
     }
 
     @Override
     public void update(float delta, Player player) {
-        updateStatusEffects(delta);
-        if (isStunnedOrFrozen() || !isAlive() || player == null) {
-            telegraphingAttack = false;
-            return;
+        float prevX = x;
+        super.update(delta, player);
+        float dx = x - prevX;
+        if (isEvading()) {
+            if (dx != 0f) rollDir = Math.signum(dx);
+            moving = false;
+        } else {
+            moving = !isThrowing() && Math.abs(dx) > 0.01f;
+            if (moving) moveDir = Math.signum(dx);
         }
+    }
 
-        facingRight = player.getX() > x;
-        float distToPlayer = Math.abs(player.getX() - x);
+    public boolean isThrowing() {
+        return STATE_THROW.equals(getStateName());
+    }
 
-        escapeDashTimer += delta;
-        // Evasive dash if player gets within close quarters
-        if (distToPlayer < 70f && escapeDashTimer >= 3.0f) {
-            escapeDashTimer = 0f;
-            x += (facingRight ? -1f : 1f) * 120f; // Evasive leap backwards
-            System.out.println("💨 [Shuriken Ninja] Evasive smoke dash backwards!");
-            return;
-        }
+    public boolean isEvading() {
+        return STATE_EVADE.equals(getStateName());
+    }
 
-        // Maintain distance (around 150-250px)
-        if (distToPlayer < 140f) {
-            x += (facingRight ? -1f : 1f) * moveSpeed * delta;
-        } else if (distToPlayer > 260f) {
-            x += (facingRight ? 1f : -1f) * moveSpeed * delta;
-        }
+    /** Alias untuk renderer: guling menghindar = animasi ninja_roll. */
+    public boolean isRolling() {
+        return isEvading() && !isStunnedOrFrozen();
+    }
 
-        // Throw shuriken
-        if (telegraphingAttack) {
-            throwWindup += delta;
-            if (throwWindup < 0.4f) return;
-            telegraphingAttack = false;
-            throwWindup = 0f;
-            throwTimer = 0f;
-            float spawnX = facingRight ? (x + width) : (x - 14f);
-            float vx = facingRight ? 290f : -290f;
-            spawnProjectile(new com.Blasphemeows.combat.Projectile(
-                    spawnX, y + 20f, vx, 0f, 12f, 2.5f, true, com.Blasphemeows.combat.Projectile.Type.SHURIKEN
-            ));
-            System.out.println("🗡️ [Shuriken Ninja] Threw a razor shuriken projectile!");
-            return;
-        }
-        throwTimer += delta;
-        if (throwTimer >= throwInterval) {
-            telegraphingAttack = true;
-            throwWindup = 0f;
-        }
+    public float getRollDir() {
+        return rollDir;
+    }
+
+    public boolean isMoving() {
+        return moving && !isStunnedOrFrozen();
+    }
+
+    public float getMoveDir() {
+        return moveDir;
     }
 }

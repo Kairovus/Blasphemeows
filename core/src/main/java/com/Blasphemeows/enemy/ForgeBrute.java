@@ -1,76 +1,36 @@
 package com.Blasphemeows.enemy;
 
-import com.Blasphemeows.player.Player;
+import com.Blasphemeows.enemy.ai.ApproachState;
+import com.Blasphemeows.enemy.ai.ChaseMovement;
+import com.Blasphemeows.enemy.ai.MeleeHitboxAction;
 
 /**
- * Branch 2: Ashen Foundry - Melee Enemy
- * ForgeBrute: Slow, tanky behemoth wielding an iron forge hammer. Heavy damage.
+ * Ashen Foundry - Melee Enemy (sprite: Lionhead Blacksmith).
+ * Lambat, HP tinggi (160), gada tempa 32 damage dengan telegraph 0,8 detik.
+ * Setelah gada menghantam tanah ia butuh ~1 detik untuk bangkit: celah bagi pemain untuk menyerang.
+ *
+ * State : Approach -> Hammer Smash -> Approach
+ * Strategy: ChaseMovement + MeleeHitboxAction
  */
 public class ForgeBrute extends Enemy {
-    private float swingTimer = 0f;
-    private final float swingCooldown = 2.8f;
-    private boolean isWindingUp = false;
-    private float windupTimer = 0f;
+    public static final String STATE_SMASH = "Brute Hammer Smash";
+    // Waktu fase serangan. Animasi attack (28 frame): 0..10 selama STARTUP, 11..27 selama ACTIVE + RECOVERY.
+    public static final float WINDUP_TIME = 0.80f;
+    public static final float ACTIVE_TIME = 0.25f;
+    public static final float RECOVER_TIME = 0.75f;
 
     public ForgeBrute(float x, float y) {
-        super("Forge Brute", x, y, 48f, 60f, 160, 45f); // High HP (160), slow speed (45)
+        // Hurtbox 56x78 = badan Lionhead di layar (skala 0.7)
+        super("Forge Brute", x, y, 56f, 78f, 160, 45f);
+
+        ApproachState approach = new ApproachState("Brute Approach", new ChaseMovement(56f));
+        // Hitbox 82x60: dari depan badan (+28) sampai kepala gada saat menghantam tanah (+110 dari tengah badan)
+        approach.addOption(new MeleeHitboxAction(70f, 40f, 32f, 82f, 60f, 0f,
+                WINDUP_TIME, ACTIVE_TIME, RECOVER_TIME, 2.8f, false), STATE_SMASH);
+        stateMachine.start(this, approach);
     }
 
-    @Override
-    public void update(float delta, Player player) {
-        updateStatusEffects(delta);
-        if (isStunnedOrFrozen() || !isAlive() || player == null) {
-            isWindingUp = false;
-            telegraphingAttack = false;
-            clearAttackHitbox();
-            return;
-        }
-
-        facingRight = player.getX() > x;
-        float distToPlayer = Math.abs(player.getX() - x);
-
-        if (isWindingUp) {
-            telegraphingAttack = true;
-            windupTimer += delta;
-
-            if (currentAttackHitbox == null || currentAttackHitbox.isFinished()) {
-                float hbW = 72f;
-                float hbH = 50f;
-                float hbX = facingRight ? (x + width) : (x - hbW);
-                currentAttackHitbox = new com.Blasphemeows.combat.Hitbox(hbX, y, hbW, hbH, 32f, 0.8f, 0.25f, 0.3f, true);
-            } else {
-                float hbX = facingRight ? (x + width) : (x - currentAttackHitbox.getWidth());
-                currentAttackHitbox.setPosition(hbX, y);
-                currentAttackHitbox.update(delta);
-            }
-
-            // Visual telegraph: heavy hammer raised
-            if (windupTimer >= 0.8f) {
-                isWindingUp = false;
-                telegraphingAttack = false;
-                windupTimer = 0f;
-                // Deliver hammer smash
-                if (distToPlayer < 70f && Math.abs(player.getY() - y) < 40f) {
-                    player.takeDamage(32); // Heavy damage!
-                    System.out.println("🔨💥 [Forge Brute] HEAVY FORGE SMASH! Crushed player for 32 damage!");
-                }
-                clearAttackHitbox();
-            }
-            return;
-        }
-
-        swingTimer += delta;
-        if (distToPlayer < 60f && swingTimer >= swingCooldown) {
-            swingTimer = 0f;
-            isWindingUp = true;
-            telegraphingAttack = true;
-            windupTimer = 0f;
-            System.out.println("⚠️ [Forge Brute] Raising heavy forge hammer (windup)...");
-            return;
-        }
-
-        if (distToPlayer >= 50f) {
-            x += (facingRight ? 1f : -1f) * moveSpeed * delta;
-        }
+    public boolean isSmashing() {
+        return STATE_SMASH.equals(getStateName());
     }
 }

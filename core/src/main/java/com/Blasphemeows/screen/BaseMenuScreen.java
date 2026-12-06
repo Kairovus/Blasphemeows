@@ -1,6 +1,7 @@
 package com.Blasphemeows.screen;
 
 import com.Blasphemeows.Main;
+import com.Blasphemeows.systems.AudioManager;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.ScreenAdapter;
 import com.badlogic.gdx.graphics.Color;
@@ -20,6 +21,7 @@ public abstract class BaseMenuScreen extends ScreenAdapter {
     protected final Skin skin;
     protected final Stage stage;
     protected final Table rootTable;
+    protected final Color backgroundColor = new Color(0.07f, 0.08f, 0.12f, 1f);
 
     protected BaseMenuScreen(Main game) {
         this.game = game;
@@ -56,11 +58,13 @@ public abstract class BaseMenuScreen extends ScreenAdapter {
     @Override
     public void show() {
         Gdx.input.setInputProcessor(stage);
+        AudioManager.getInstance().setMusicDucked(false);
+        AudioManager.getInstance().playMusic(AudioManager.MusicTrack.MAIN_MENU);
     }
 
     @Override
     public void render(float delta) {
-        ScreenUtils.clear(0.07f, 0.08f, 0.12f, 1f);
+        ScreenUtils.clear(backgroundColor);
         stage.act(delta);
         stage.draw();
     }

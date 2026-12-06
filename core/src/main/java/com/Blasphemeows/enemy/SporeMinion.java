@@ -1,40 +1,66 @@
 package com.Blasphemeows.enemy;
 
+import com.Blasphemeows.enemy.ai.ApproachState;
+import com.Blasphemeows.enemy.ai.ChaseMovement;
+import com.Blasphemeows.enemy.ai.EnemyActionStrategy;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
- * Branch 3: Overgrown Spire - Minion
- * SporeMinion: Small, low HP, fast minion spawned by Spore Summoner.
+ * Overgrown Spire - Minion.
+ * Kecil, HP rendah, cepat. Mengejar pemain lalu meledak (8 damage) setelah telegraph 0,3 detik.
+ * Minion yang meledak sendiri tidak memberi XP/skor.
+ *
+ * State : Swarm -> Detonate
+ * Strategy: ChaseMovement + DetonateAction
  */
 public class SporeMinion extends Enemy {
-    private float biteWindup;
-
     public SporeMinion(float x, float y) {
         super("Spore Minion", x, y, 20f, 20f, 25, 130f);
         this.xpReward = 1;
         this.scoreType = com.Blasphemeows.score.EnemyScoreType.MINION;
+
+        ApproachState swarm = new ApproachState("Minion Swarm", new ChaseMovement(24f));
+        swarm.addOption(new DetonateAction(), "Minion Detonate");
+        stateMachine.start(this, swarm);
     }
 
-    @Override
-    public void update(float delta, Player player) {
-        updateStatusEffects(delta);
-        if (isStunnedOrFrozen() || !isAlive() || player == null) return;
+    private static class DetonateAction implements EnemyActionStrategy {
+        private static final float WINDUP = 0.3f;
+        private float timer;
 
-        facingRight = player.getX() > x;
-        float distToPlayer = Math.abs(player.getX() - x);
+        @Override
+        public boolean isInRange(Enemy self, Player target) {
+            return Math.abs(target.getX() - self.getX()) <= 24f;
+        }
 
-        // Swarms directly towards player
-        if (distToPlayer > 24f) {
-            telegraphingAttack = false;
-            x += (facingRight ? 1f : -1f) * moveSpeed * delta;
-        } else {
-            telegraphingAttack = true;
-            biteWindup += delta;
-            if (biteWindup < 0.3f) return;
-            telegraphingAttack = false;
-            player.takeDamage(8);
-            hp = 0; // Sacrifices itself on contact
-            System.out.println("🍄💥 [Spore Minion] Detonated on player for 8 damage!");
+        @Override
+        public float getCooldown() {
+            return 0f;
+        }
+
+        @Override
+        public void begin(Enemy self, Player target) {
+            timer = 0f;
+            self.setTelegraphing(true);
+        }
+
+        @Override
+        public boolean update(Enemy self, Player target, float delta) {
+            timer += delta;
+            if (timer < WINDUP) return false;
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_EXPLODE);
+            if (Math.abs(target.getX() - self.getX()) <= 40f && Math.abs(target.getY() - self.getY()) <= 36f) {
+                target.takeDamage(8);
+                System.out.println("[Spore Minion] Detonated on player for 8 damage!");
+            }
+            self.defeatWithoutReward();
+            return true;
+        }
+
+        @Override
+        public void end(Enemy self) {
+            self.setTelegraphing(false);
         }
     }
 }

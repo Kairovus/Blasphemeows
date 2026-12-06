@@ -15,6 +15,7 @@ import com.Blasphemeows.state.MoveState;
 import com.Blasphemeows.state.PlayerStateMachine;
 import com.Blasphemeows.state.RootedState;
 import com.Blasphemeows.state.SeismicSlamState;
+import com.Blasphemeows.systems.AudioManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +36,8 @@ public class Player {
     private boolean facingRight = true;
     private boolean invincible = false;
     private boolean grounded = true;
+    private boolean wasGrounded = false;
+    private boolean standingOnOneWay = false;
     private boolean droppingThroughPlatform = false;
     private float dropThroughTimer = 0f;
     private float moveSpeed = 205f;
@@ -57,10 +60,30 @@ public class Player {
         this.stateMachine.changeState(new IdleState());
     }
 
+    // Efek lambat (mis. terkena bola es / berdiri di petak es): kecepatan gerak dikali slowFactor
+    private float slowTimer = 0f;
+    private float slowFactor = 1f;
+
+    /** Memperlambat gerak pemain selama {@code duration} detik (factor 0.5 = setengah kecepatan). */
+    public void applySlow(float duration, float factor) {
+        if (factor < slowFactor || slowTimer <= 0f) slowFactor = factor;
+        slowTimer = Math.max(slowTimer, duration);
+    }
+
+    public boolean isSlowed() { return slowTimer > 0f; }
+
     public void update(float delta) {
+        if (slowTimer > 0f) {
+            slowTimer -= delta;
+            if (slowTimer <= 0f) slowFactor = 1f;
+        }
         // State machine update
         stateMachine.update(delta);
         comboManager.update(delta, this);
+
+        // Snapshot whether the player entered this physics step grounded (and not jumping/dropping).
+        wasGrounded = grounded;
+        standingOnOneWay = false;
 
         // Apply gravity unless executing Seismic Slam or hovering during Monk Dash
         boolean suppressGravity = stateMachine.getCurrentState() instanceof SeismicSlamState
@@ -115,16 +138,27 @@ public class Player {
         }
     }
 
+    public float getEffectiveMoveSpeed() {
+        return moveSpeed * attributes.getMoveSpeedMultiplier();
+    }
+
+    public float getEffectiveJumpVelocity() {
+        return jumpVelocity * (float) Math.sqrt(attributes.getJumpHeightMultiplier());
+    }
+
     public void jump() {
         if (!grounded || !canAct() || stateMachine.getCurrentState() instanceof RootedState) return;
 
         // Small stamina cost for jumping
         if (!attributes.consumeStamina(8.0f)) return;
 
-        velocityY = jumpVelocity;
+        velocityY = getEffectiveJumpVelocity();
         grounded = false;
+        wasGrounded = false;
+        standingOnOneWay = false;
         stateMachine.changeState(new JumpState());
-        attributes.notifyCombatLog("⬆️ Jumped into the air!");
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.PLAYER_JUMP);
+        attributes.notifyCombatLog("Jump");
     }
 
     public void move(float direction) {
@@ -141,7 +175,7 @@ public class Player {
 
         if (direction != 0) {
             facingRight = direction > 0;
-            velocityX = direction * moveSpeed;
+            velocityX = direction * getEffectiveMoveSpeed() * slowFactor;
             if (!isAirborne && !(stateMachine.getCurrentState() instanceof MoveState)) {
                 stateMachine.changeState(new MoveState());
             }
@@ -179,16 +213,18 @@ public class Player {
 
     public void dropThroughPlatform() {
         if (stateMachine.getCurrentState() instanceof ComboRecoveryState) return;
-        // Can only drop through if currently above the base world ground
-        if (y > groundY + 4f && grounded) {
+        // Can only drop through when standing on a one-way platform above the base world ground
+        if (grounded && standingOnOneWay && y > groundY + 4f) {
             droppingThroughPlatform = true;
             dropThroughTimer = 0.28f;
             grounded = false;
+            wasGrounded = false;
+            standingOnOneWay = false;
             velocityY = -75f;
             if (stateMachine.getCurrentState() instanceof IdleState || stateMachine.getCurrentState() instanceof MoveState) {
                 stateMachine.changeState(new JumpState());
             }
-            attributes.notifyCombatLog("⬇️ Dropped through platform!");
+            attributes.notifyCombatLog("Drop");
         }
     }
 
@@ -198,7 +234,9 @@ public class Player {
 
     public void heal() {
         if (!canAct() || stateMachine.getCurrentState() instanceof RootedState) return;
-        attributes.useHealCharge();
+        if (attributes.useHealCharge()) {
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.PLAYER_HEAL);
+        }
     }
 
     public void performDodgeOrDash() {
@@ -211,7 +249,10 @@ public class Player {
 
         // Check if Monk Dash (Branch 1 upgrade) has been acquired
         boolean hasMonkDash = GameManager.getInstance().hasAbility(GameManager.Ability.MONK_DASH);
-        stateMachine.changeState(new DashState(hasMonkDash));
+        AudioManager.getInstance().playSfx(hasMonkDash
+                ? AudioManager.SoundEffect.PLAYER_MONK_DASH
+                : AudioManager.SoundEffect.PLAYER_DASH);
+        stateMachine.changeState(new DashState(hasMonkDash, attributes.getDashRangeMultiplier()));
     }
 
     public void performSeismicSlam() {
@@ -219,7 +260,7 @@ public class Player {
 
         // Check if Seismic Slam (Branch 2 upgrade) has been acquired
         if (!GameManager.getInstance().hasAbility(GameManager.Ability.SEISMIC_SLAM)) {
-            attributes.notifyCombatLog("❌ Seismic Slam is locked! Complete Ashen Foundry to unlock.");
+            attributes.notifyCombatLog("Locked - Seismic Slam");
             return;
         }
 
@@ -236,7 +277,7 @@ public class Player {
 
         // Check if Glacial Orb (Branch 3 upgrade) has been acquired
         if (!GameManager.getInstance().hasAbility(GameManager.Ability.GLACIAL_ORB)) {
-            attributes.notifyCombatLog("❌ Glacial Orb is locked! Complete Overgrown Spire to unlock.");
+            attributes.notifyCombatLog("Locked - Glacial Orb");
             return;
         }
 
@@ -250,8 +291,9 @@ public class Player {
         float spawnX = facingRight ? (x + width) : (x - 24f);
         Projectile orb = new Projectile(spawnX, y + 14f, orbSpeed, 0f, 25.0f, 3.0f, false, Projectile.Type.GLACIAL_ORB);
         activeProjectiles.add(orb);
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ABILITY_GLACIAL_ORB_CAST);
 
-        attributes.notifyCombatLog("❄️ Glacial Orb launched! Flying forward to freeze enemies for 1.5s!");
+        attributes.notifyCombatLog("Glacial Orb");
     }
 
     public void inputQTEBreak(boolean isLeftKey) {
@@ -261,6 +303,10 @@ public class Player {
     }
 
     public void applyRootTrap() {
+        if (godMode) {
+            attributes.notifyCombatLog("God Mode - Root Ignored");
+            return;
+        }
         if (!invincible && !(stateMachine.getCurrentState() instanceof RootedState)) {
             comboManager.resetCombo();
             stateMachine.changeState(new RootedState());
@@ -285,13 +331,33 @@ public class Player {
         }
     }
 
+    // DEBUG: God Mode (F10). Pemain tidak menerima damage dan tidak bisa terjerat akar,
+    // supaya pola serangan musuh/boss bisa diamati dengan tenang. Matikan sebelum rilis.
+    private boolean godMode = false;
+
+    public boolean isGodMode() {
+        return godMode;
+    }
+
+    public void setGodMode(boolean godMode) {
+        this.godMode = godMode;
+    }
+
     public void takeDamage(int dmg) {
-        if (invincible) {
-            attributes.notifyCombatLog("🛡️ Attack dodged via invincibility frame (i-frame)!");
+        if (godMode) {
+            attributes.notifyCombatLog("God Mode - Blocked " + dmg);
             return;
         }
+        if (invincible) {
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.PLAYER_DODGE);
+            attributes.notifyCombatLog("Dodged");
+            return;
+        }
+        if (dmg > 0) {
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.PLAYER_HURT);
+        }
         attributes.takeDamage(dmg);
-        attributes.notifyCombatLog("💔 Player took " + dmg + " damage! Remaining HP: " + attributes.getCurrentHP());
+        attributes.notifyCombatLog("-" + dmg + " HP");
     }
 
     public boolean canAct() {
@@ -305,7 +371,8 @@ public class Player {
 
     public void setWeapon(AttackStrategy newStrategy) {
         this.attackStrategy = newStrategy;
-        attributes.notifyCombatLog("🗡️ Switched weapon to: " + newStrategy.getWeaponName());
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.WEAPON_EQUIP);
+        attributes.notifyCombatLog("Equipped " + newStrategy.getWeaponName());
     }
 
     // Getters and Setters
@@ -338,6 +405,8 @@ public class Player {
         this.velocityX = 0f;
         this.velocityY = 0f;
         this.grounded = true;
+        this.wasGrounded = false;
+        this.standingOnOneWay = false;
         this.invincible = false;
         this.droppingThroughPlatform = false;
         this.dropThroughTimer = 0f;
@@ -346,7 +415,7 @@ public class Player {
         this.activeHitboxes.clear();
         this.activeProjectiles.clear();
         this.comboManager.resetCombo();
-        this.attributes.notifyCombatLog("✨ Respawned at active checkpoint!");
+        this.attributes.notifyCombatLog("Respawned");
     }
 
     public com.Blasphemeows.combat.ComboManager getComboManager() {
@@ -355,6 +424,22 @@ public class Player {
 
     public void setGrounded(boolean grounded) {
         this.grounded = grounded;
+    }
+
+    public boolean wasGrounded() {
+        return wasGrounded;
+    }
+
+    public void setWasGrounded(boolean wasGrounded) {
+        this.wasGrounded = wasGrounded;
+    }
+
+    public boolean isStandingOnOneWay() {
+        return standingOnOneWay;
+    }
+
+    public void setStandingOnOneWay(boolean standingOnOneWay) {
+        this.standingOnOneWay = standingOnOneWay;
     }
 
     public void setInvincible(boolean invincible) { this.invincible = invincible; }

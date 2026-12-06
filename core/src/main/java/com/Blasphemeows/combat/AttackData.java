@@ -38,17 +38,13 @@ public class AttackData {
     public float getActiveDuration() { return activeDuration; }
     public float getBaseRecoveryDuration() { return baseRecoveryDuration; }
 
-    /**
-     * Recovery frames are reduced by Dexterity:
-     * recovery = baseRecovery / (1.0 + dexterity * 0.04)
-     */
-    public float getAdjustedRecovery(int dexterity) {
-        float recoveryScale = 1.0f + (Math.max(0, dexterity - 10) * 0.04f);
-        return Math.max(0.04f, baseRecoveryDuration / recoveryScale);
+    /** Fixed recovery duration (at least 0.04s). */
+    public float getRecoveryDuration() {
+        return Math.max(0.04f, baseRecoveryDuration);
     }
 
-    public float getTotalDuration(int dexterity) {
-        return startupDuration + activeDuration + getAdjustedRecovery(dexterity);
+    public float getTotalDuration() {
+        return startupDuration + activeDuration + getRecoveryDuration();
     }
 
     public float getHitboxWidth() { return hitboxWidth; }

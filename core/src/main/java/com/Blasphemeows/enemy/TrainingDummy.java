@@ -1,6 +1,7 @@
 package com.Blasphemeows.enemy;
 
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
  * TrainingDummy (Target Practice Station):
@@ -71,6 +72,7 @@ public class TrainingDummy extends Enemy {
                     isWindingUp = false;
                     isVulnerableWindow = false;
                     windupTimer = 0f;
+                    AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_MELEE);
                     // Practice strike
                     if (distToPlayer < 75f && !player.isInvincible()) {
                         player.takeDamage(12);

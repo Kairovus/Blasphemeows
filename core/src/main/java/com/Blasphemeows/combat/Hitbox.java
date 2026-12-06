@@ -103,6 +103,17 @@ public class Hitbox {
         hitEnemies.add(enemy);
     }
 
+    /** Kemajuan fase saat ini, 0..1 (dipakai renderer VFX untuk memilih frame). */
+    public float getPhaseProgress() {
+        if (finished) return 1f;
+        float t = elapsed;
+        if (currentPhase == Phase.STARTUP) return Math.min(1f, t / startupDuration);
+        t -= startupDuration;
+        if (currentPhase == Phase.ACTIVE) return Math.min(1f, t / activeDuration);
+        t -= activeDuration;
+        return Math.min(1f, t / recoveryDuration);
+    }
+
     public boolean isDamageActive() {
         return !finished && currentPhase == Phase.ACTIVE;
     }
