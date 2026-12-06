@@ -1,10 +1,10 @@
 {
-    "activeFile": "assets/maps/main_hub.tmx",
+    "activeFile": "assets/maps/overgrown_spire.tmx",
     "expandedProjectPaths": [
         "assets",
-        ".",
+        "assets/tilesets",
         "assets/maps",
-        "assets/tilesets"
+        "."
     ],
     "file.lastUsedOpenFilter": "All Files (*)",
     "fileStates": {
@@ -79,26 +79,26 @@
         },
         "assets/maps/ashen_foundry.tmx": {
             "scale": 0.5,
-            "selectedLayer": 3,
+            "selectedLayer": 1,
             "viewCenter": {
-                "x": 1873,
-                "y": 221
+                "x": 1874,
+                "y": 220
             }
         },
         "assets/maps/forgotten_temple.tmx": {
             "scale": 0.75,
-            "selectedLayer": 3,
+            "selectedLayer": 1,
             "viewCenter": {
-                "x": 1910,
-                "y": 411.33333333333326
+                "x": 2101.333333333333,
+                "y": 410.6666666666667
             }
         },
         "assets/maps/hollow_altars.tmx": {
             "scale": 0.75,
-            "selectedLayer": 3,
+            "selectedLayer": 2,
             "viewCenter": {
-                "x": 1903.333333333333,
-                "y": 271.33333333333326
+                "x": 2318.6666666666665,
+                "y": 442.6666666666666
             }
         },
         "assets/maps/main_hub.tmx": {
@@ -106,10 +106,10 @@
                 6
             ],
             "scale": 0.75,
-            "selectedLayer": 4,
+            "selectedLayer": 1,
             "viewCenter": {
-                "x": 803.3333333333334,
-                "y": 237.99999999999994
+                "x": 653.3333333333333,
+                "y": 305.33333333333337
             }
         },
         "assets/maps/main_hub.tmx#blasphemeows_solid_tileset": {
@@ -126,11 +126,11 @@
             }
         },
         "assets/maps/overgrown_spire.tmx": {
-            "scale": 0.25,
-            "selectedLayer": 3,
+            "scale": 0.75,
+            "selectedLayer": 1,
             "viewCenter": {
-                "x": 1920,
-                "y": 480
+                "x": 894.6666666666667,
+                "y": 604
             }
         },
         "assets/maps/tiles.tsx": {
@@ -149,6 +149,9 @@
             "scaleInDock": 1,
             "scaleInEditor": 1
         },
+        "assets/tilesets/ashen_foundry_tileset.tsx": {
+            "scaleInDock": 1
+        },
         "assets/tilesets/blasphemeows_solid_tileset.tsx": {
             "dynamicWrapping": false,
             "scaleInDock": 1,
@@ -157,6 +160,18 @@
         "assets/tilesets/blasphemeows_solid_tileset_new.tsx.tsx": {
             "scaleInDock": 1,
             "scaleInEditor": 1
+        },
+        "assets/tilesets/forgotten_temple_tileset.tsx": {
+            "scaleInDock": 1
+        },
+        "assets/tilesets/hollow_altars_tileset.tsx": {
+            "scaleInDock": 1
+        },
+        "assets/tilesets/main_hub_tileset.tsx": {
+            "scaleInDock": 1
+        },
+        "assets/tilesets/overgrown_spire_tileset.tsx": {
+            "scaleInDock": 1
         }
     },
     "last.externalTilesetPath": "D:/Sekola/UIsemester3/OOP/finpro/assets/tilesets",
@@ -176,11 +191,11 @@
     "project": "untitled.tiled-project",
     "property.type": "string",
     "recentFiles": [
-        "assets/maps/overgrown_spire.tmx",
-        "assets/maps/hollow_altars.tmx",
-        "assets/maps/forgotten_temple.tmx",
-        "assets/maps/ashen_foundry.tmx",
         "assets/maps/main_hub.tmx",
+        "assets/maps/ashen_foundry.tmx",
+        "assets/maps/forgotten_temple.tmx",
+        "assets/maps/hollow_altars.tmx",
+        "assets/maps/overgrown_spire.tmx",
         "D:/Stuff/examples/desert.tmx",
         "D:/Stuff/examples/hexagonal-mini.tmx",
         "D:/Stuff/examples/isometric_grass_and_water.tmx",
