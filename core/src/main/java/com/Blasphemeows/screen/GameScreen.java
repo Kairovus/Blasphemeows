@@ -526,14 +526,15 @@ public class GameScreen extends ScreenAdapter {
         if (region == GameManager.Region.TUTORIAL_HUB) {
             activeArenaMap = null;
             activeGroundY = groundY;
-            player.setGroundY(activeGroundY);
+            // Hub map provides full Tiled terrain collision down to y=48.5 (and fall rescue below -80).
+            player.setGroundY(-200f);
             setupMainHubEnvironment();
             player.setX(hubSpawnX);
             player.setY(hubSpawnY);
         } else {
             activeArenaMap = arenaMaps.get(region);
             activeGroundY = activeArenaMap != null ? activeArenaMap.getGroundY() : groundY;
-            player.setGroundY(groundY);
+            player.setGroundY(activeArenaMap != null && activeArenaMap.hasSolidCollision() ? -200f : activeGroundY);
             setupCombatRegion(region);
         }
 
@@ -893,6 +894,8 @@ public class GameScreen extends ScreenAdapter {
     }
 
     private void updateWorld(float delta) {
+        // Clamp large frame spikes (e.g. window drag / pause) to prevent collision tunneling
+        delta = Math.min(delta, 0.05f);
         handleDebugKeys();
 
         if (player.getAttributes().isDead()) {

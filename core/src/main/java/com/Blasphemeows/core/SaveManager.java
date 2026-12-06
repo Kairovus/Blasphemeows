@@ -12,6 +12,7 @@ import com.Blasphemeows.model.PlayerAttributes;
 import com.Blasphemeows.net.ApiClient;
 import com.Blasphemeows.net.AuthSession;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.score.ScoreTracker;
 
 /**
  * Singleton Pattern: SaveManager
@@ -178,12 +179,14 @@ public class SaveManager {
             String saveKey = getActiveSaveKey();
             String content = preferences.getString(saveKey, null);
             boolean importedLegacy = false;
-            if (content == null && !AuthSession.getInstance().isLoggedIn()) {
+            boolean allowLegacyFallback = !AuthSession.getInstance().isLoggedIn()
+                    && AuthSession.getInstance().getLastConnectedUsername() == null;
+            if ((content == null || content.trim().isEmpty()) && allowLegacyFallback) {
                 content = preferences.getString(LEGACY_SAVE_KEY, null);
-                if (content == null) {
+                if (content == null || content.trim().isEmpty()) {
                     content = readLegacySave();
                 }
-                importedLegacy = content != null;
+                importedLegacy = content != null && !content.trim().isEmpty();
             }
             if (content == null || content.trim().isEmpty()) {
                 currentSaveData = new SaveData();
@@ -259,10 +262,12 @@ public class SaveManager {
         try {
             Preferences preferences = Gdx.app.getPreferences(PREFERENCES_NAME);
             String content = preferences.getString(getActiveSaveKey(), null);
-            if ((content == null || content.trim().isEmpty()) && !AuthSession.getInstance().isLoggedIn()) {
+            boolean allowLegacyFallback = !AuthSession.getInstance().isLoggedIn()
+                    && AuthSession.getInstance().getLastConnectedUsername() == null;
+            if ((content == null || content.trim().isEmpty()) && allowLegacyFallback) {
                 content = preferences.getString(LEGACY_SAVE_KEY, null);
             }
-            if ((content == null || content.trim().isEmpty()) && !AuthSession.getInstance().isLoggedIn()) {
+            if ((content == null || content.trim().isEmpty()) && allowLegacyFallback) {
                 content = readLegacySave();
             }
             if (content == null || content.trim().isEmpty()) {
@@ -289,13 +294,20 @@ public class SaveManager {
         if (accountSave) {
             preferences.putBoolean(getCloudDirtyKey(saveKey), true);
         } else {
-            preferences.remove(getCloudDirtyKey(saveKey));
-            preferences.remove(LEGACY_SAVE_KEY);
+            // Guest/offline New Game clears only the local slot without marking cloudDirty
+            // or deleting any Supabase account's cloud save.
+            if (AuthSession.getInstance().getLastConnectedUsername() == null) {
+                preferences.remove(LEGACY_SAVE_KEY);
+            }
         }
         preferences.flush();
 
         if (accountSave) {
             queueCloudDelete(saveKey, username);
+            return;
+        }
+
+        if (AuthSession.getInstance().getLastConnectedUsername() != null) {
             return;
         }
 
@@ -379,9 +391,45 @@ public class SaveManager {
     private String getActiveSaveKey() {
         AuthSession session = AuthSession.getInstance();
         String username = session.getUsername();
-        return session.isLoggedIn() && username != null && !username.trim().isEmpty()
-                ? ACCOUNT_SAVE_KEY_PREFIX + username
-                : GUEST_SAVE_KEY;
+        if (session.isLoggedIn() && username != null && !username.trim().isEmpty()) {
+            return ACCOUNT_SAVE_KEY_PREFIX + username.trim();
+        }
+        String lastConnected = session.getLastConnectedUsername();
+        if (lastConnected != null && !lastConnected.trim().isEmpty()) {
+            return ACCOUNT_SAVE_KEY_PREFIX + lastConnected.trim();
+        }
+        return GUEST_SAVE_KEY;
+    }
+
+    /**
+     * Loads the active local save slot into {@code currentSaveData} (without modifying a Player)
+     * so menus and profile dialogs immediately show the active account or last-connected local save.
+     */
+    public synchronized void refreshActiveLocalSave() {
+        if (Gdx.app == null) {
+            currentSaveData = new SaveData();
+            return;
+        }
+        try {
+            Preferences preferences = Gdx.app.getPreferences(PREFERENCES_NAME);
+            String content = preferences.getString(getActiveSaveKey(), null);
+            boolean allowLegacyFallback = !AuthSession.getInstance().isLoggedIn()
+                    && AuthSession.getInstance().getLastConnectedUsername() == null;
+            if ((content == null || content.trim().isEmpty()) && allowLegacyFallback) {
+                content = preferences.getString(LEGACY_SAVE_KEY, null);
+                if (content == null || content.trim().isEmpty()) {
+                    content = readLegacySave();
+                }
+            }
+            if (content == null || content.trim().isEmpty()) {
+                currentSaveData = new SaveData();
+                return;
+            }
+            SaveData parsed = json.fromJson(SaveData.class, content);
+            currentSaveData = (parsed != null && parsed.level >= 1) ? parsed : new SaveData();
+        } catch (Exception e) {
+            currentSaveData = new SaveData();
+        }
     }
 
     private static String getCloudDirtyKey(String saveKey) {
@@ -513,7 +561,8 @@ public class SaveManager {
 
     /**
      * Synchronizes cloud and local progression immediately after authentication
-     * (login or registration). Never overwrites an existing cloud save with guest data.
+     * (login or registration). Accounts are strictly separated by Supabase identity:
+     * guest or other local saves are never auto-migrated into an authenticated account.
      */
     public synchronized void synchronizeAfterAuth(final SyncCallback callback) {
         if (!AuthSession.getInstance().isLoggedIn() || Gdx.app == null) {
@@ -524,6 +573,8 @@ public class SaveManager {
         }
 
         final String targetUsername = AuthSession.getInstance().getUsername();
+        final String targetSaveKey = getActiveSaveKey();
+        ScoreTracker.getInstance().onAccountChanged();
         notifySyncStatus(SyncStatus.SYNCING);
 
         ApiClient.getInstance().loadGameSave(new ApiClient.ApiCallback() {
@@ -542,6 +593,7 @@ public class SaveManager {
                     if (success && responseBody != null && !responseBody.trim().isEmpty()) {
                         if (hasUnsyncedAccountSave()) {
                             syncLocalAccountSave();
+                            refreshActiveLocalSave();
                             if (callback != null) {
                                 callback.onComplete(true, "Syncing offline progress to cloud...");
                             }
@@ -558,34 +610,27 @@ public class SaveManager {
                     } else if (success) {
                         if (hasUnsyncedAccountSave()) {
                             syncLocalAccountSave();
+                            refreshActiveLocalSave();
                             if (callback != null) {
                                 callback.onComplete(true, "Uploading local progress to cloud...");
                             }
                             return;
                         }
-                        String guestJson = getGuestSaveJson();
-                        if (guestJson != null) {
-                            migrateGuestSaveToAccount(guestJson, new MigrationCallback() {
-                                @Override
-                                public void onComplete(boolean migrated, String migError) {
-                                    if (callback != null) {
-                                        if (migrated) {
-                                            callback.onComplete(true, "Guest progression migrated to your account.");
-                                        } else {
-                                            callback.onComplete(false,
-                                                    "Guest migration failed (" + migError + "); guest save retained.");
-                                        }
-                                    }
-                                }
-                            });
-                        } else {
-                            notifySyncStatus(SyncStatus.SYNCED);
-                            if (callback != null) {
-                                callback.onComplete(true, "Start a new game to begin.");
-                            }
+                        // No cloud save exists for this Supabase account: keep it clean and separate
+                        // (do not migrate guest or other accounts' local saves).
+                        Preferences prefs = Gdx.app.getPreferences(PREFERENCES_NAME);
+                        prefs.remove(targetSaveKey);
+                        prefs.putBoolean(getCloudDirtyKey(targetSaveKey), false);
+                        prefs.flush();
+                        currentSaveData = new SaveData();
+                        GameManager.getInstance().resetProgress();
+                        notifySyncStatus(SyncStatus.SYNCED);
+                        if (callback != null) {
+                            callback.onComplete(true, "No cloud save yet. Start a new game to begin.");
                         }
                     } else {
                         System.err.println("[SaveManager] Cloud save fetch failed after auth: " + errorMessage);
+                        refreshActiveLocalSave();
                         notifySyncStatus(SyncStatus.FAILED);
                         if (callback != null) {
                             callback.onComplete(false,
@@ -738,6 +783,8 @@ public class SaveManager {
         cloudDeleteQueued = false;
         cloudDeleteOwner = null;
         cloudDeleteKey = null;
+        GameManager.getInstance().resetProgress();
+        ScoreTracker.getInstance().onAccountChanged();
         notifySyncStatus(SyncStatus.SYNCED);
     }
 }

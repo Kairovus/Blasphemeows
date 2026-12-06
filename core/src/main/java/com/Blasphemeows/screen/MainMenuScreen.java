@@ -186,7 +186,8 @@ public class MainMenuScreen extends BaseMenuScreen {
         updateSyncStatusBadge(SaveManager.getInstance().getSyncStatus());
 
         boolean hasSave = SaveManager.getInstance().hasSaveFile();
-        boolean canContinue = hasSave || session.isLoggedIn();
+        boolean canContinue = hasSave
+                || (session.isLoggedIn() && SaveManager.getInstance().getSyncStatus() != SaveManager.SyncStatus.SYNCED);
         continueButton.setDisabled(!canContinue);
         continueButton.setText(canContinue ? "Continue" : "Continue (No Save)");
 
@@ -255,7 +256,10 @@ public class MainMenuScreen extends BaseMenuScreen {
     }
 
     private void handleNewGameClicked() {
-        if (!SaveManager.getInstance().hasSaveFile() && !AuthSession.getInstance().isLoggedIn()) {
+        boolean hasExistingSave = SaveManager.getInstance().hasSaveFile()
+                || (AuthSession.getInstance().isLoggedIn()
+                    && SaveManager.getInstance().getSyncStatus() != SaveManager.SyncStatus.SYNCED);
+        if (!hasExistingSave) {
             game.startNewGame();
             return;
         }
@@ -280,6 +284,7 @@ public class MainMenuScreen extends BaseMenuScreen {
     private void showProfileDialog() {
         AuthSession session = AuthSession.getInstance();
         SaveManager saveManager = SaveManager.getInstance();
+        saveManager.refreshActiveLocalSave();
         boolean hasSave = saveManager.hasSaveFile();
         SaveData save = saveManager.getCurrentSaveData();
 
@@ -291,6 +296,10 @@ public class MainMenuScreen extends BaseMenuScreen {
         } else {
             info.append("Username: Guest\n");
             info.append("Status: Offline Guest Mode\n");
+            String lastAccount = session.getLastConnectedUsername();
+            if (lastAccount != null) {
+                info.append("Local Save Source: Last account (").append(lastAccount).append(")\n");
+            }
         }
 
         info.append("Unsubmitted Score: ").append(ScoreTracker.getInstance().getTotalUnsubmittedScore()).append("\n");

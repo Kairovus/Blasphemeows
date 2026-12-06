@@ -40,8 +40,10 @@ public class Main extends Game {
 
         boolean hasSavedSession = AuthSession.getInstance().restore();
         if (hasSavedSession) {
-            // Restore sync status from persisted dirty-flag so PENDING survives app restarts.
+            // Restore sync status and per-account score/save state so PENDING survives app restarts.
             SaveManager.getInstance().restoreSyncStatusFromPrefs();
+            SaveManager.getInstance().refreshActiveLocalSave();
+            ScoreTracker.getInstance().onAccountChanged();
             final MainMenuScreen menu = new MainMenuScreen(this, "Validating saved session...");
             switchScreen(menu);
             ApiClient.getInstance().validateSession(new ApiClient.SessionValidationCallback() {

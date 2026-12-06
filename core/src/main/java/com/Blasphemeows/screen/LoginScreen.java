@@ -4,6 +4,7 @@ import com.Blasphemeows.Main;
 import com.Blasphemeows.core.SaveManager;
 import com.Blasphemeows.net.ApiClient;
 import com.Blasphemeows.net.AuthSession;
+import com.Blasphemeows.score.ScoreTracker;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.scenes.scene2d.Actor;
@@ -107,7 +108,13 @@ public class LoginScreen extends BaseMenuScreen {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
                 AuthSession.getInstance().enterGuestMode();
-                game.showMainMenuScreen("Playing in Guest Mode (local progression saved; online scores disabled).");
+                SaveManager.getInstance().refreshActiveLocalSave();
+                ScoreTracker.getInstance().onAccountChanged();
+                String lastAccount = AuthSession.getInstance().getLastConnectedUsername();
+                String msg = (lastAccount != null && SaveManager.getInstance().hasSaveFile())
+                        ? "Playing in Guest Mode (local save loaded from " + lastAccount + "; online scores disabled)."
+                        : "Playing in Guest Mode (local progression saved; online scores disabled).";
+                game.showMainMenuScreen(msg);
             }
         });
 

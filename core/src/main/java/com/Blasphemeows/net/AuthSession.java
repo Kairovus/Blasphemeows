@@ -12,9 +12,11 @@ public final class AuthSession {
     private static final String PREFERENCES_NAME = "com.blasphemeows.auth.session";
     private static final String KEY_TOKEN = "jwtToken";
     private static final String KEY_USERNAME = "username";
+    private static final String KEY_LAST_CONNECTED_USERNAME = "lastConnectedUsername";
 
     private String token;
     private String username;
+    private String lastConnectedUsername;
     private boolean guestMode = false;
 
     private AuthSession() {}
@@ -29,12 +31,18 @@ public final class AuthSession {
             return false;
         }
         Preferences prefs = Gdx.app.getPreferences(PREFERENCES_NAME);
+        String savedLastUser = prefs.getString(KEY_LAST_CONNECTED_USERNAME, null);
+        this.lastConnectedUsername = (savedLastUser != null && !savedLastUser.trim().isEmpty())
+                ? savedLastUser.trim()
+                : null;
+
         String savedToken = prefs.getString(KEY_TOKEN, null);
         String savedUsername = prefs.getString(KEY_USERNAME, null);
         if (savedToken != null && !savedToken.trim().isEmpty()
                 && savedUsername != null && !savedUsername.trim().isEmpty()) {
             this.token = savedToken.trim();
             this.username = savedUsername.trim();
+            this.lastConnectedUsername = this.username;
             this.guestMode = false;
             return true;
         }
@@ -46,12 +54,15 @@ public final class AuthSession {
     /** Stores an authenticated JWT session in memory and persists it to Preferences. */
     public synchronized void set(String token, String username) {
         this.token = token;
-        this.username = username;
+        this.username = username != null ? username.trim() : null;
+        if (this.username != null && !this.username.isEmpty()) {
+            this.lastConnectedUsername = this.username;
+        }
         this.guestMode = false;
         persist();
     }
 
-    /** Activates offline/guest play without altering local game saves. */
+    /** Activates offline/guest play without altering local game saves or last-connected account history. */
     public synchronized void enterGuestMode() {
         this.token = null;
         this.username = null;
@@ -59,12 +70,27 @@ public final class AuthSession {
         clearPersisted();
     }
 
-    /** Clears both in-memory and persisted auth session (never touches game saves). */
+    /** Clears both in-memory and persisted active auth session (retains lastConnectedUsername for local fallback). */
     public synchronized void clear() {
         this.token = null;
         this.username = null;
         this.guestMode = false;
         clearPersisted();
+    }
+
+    /** Clears even the last-connected account pointer (primarily for test isolation). */
+    public synchronized void clearAllHistory() {
+        this.token = null;
+        this.username = null;
+        this.lastConnectedUsername = null;
+        this.guestMode = false;
+        if (Gdx.app != null) {
+            Preferences prefs = Gdx.app.getPreferences(PREFERENCES_NAME);
+            prefs.remove(KEY_TOKEN);
+            prefs.remove(KEY_USERNAME);
+            prefs.remove(KEY_LAST_CONNECTED_USERNAME);
+            prefs.flush();
+        }
     }
 
     public synchronized boolean isLoggedIn() {
@@ -83,6 +109,17 @@ public final class AuthSession {
         return username;
     }
 
+    /** Returns the username of the most recently authenticated Supabase account on this device, or null if none. */
+    public synchronized String getLastConnectedUsername() {
+        if ((lastConnectedUsername == null || lastConnectedUsername.isEmpty()) && Gdx.app != null) {
+            String saved = Gdx.app.getPreferences(PREFERENCES_NAME).getString(KEY_LAST_CONNECTED_USERNAME, null);
+            if (saved != null && !saved.trim().isEmpty()) {
+                lastConnectedUsername = saved.trim();
+            }
+        }
+        return lastConnectedUsername;
+    }
+
     public synchronized String getDisplayIdentity() {
         if (isLoggedIn()) {
             return username;
@@ -98,6 +135,9 @@ public final class AuthSession {
         if (token != null && !token.isEmpty()) {
             prefs.putString(KEY_TOKEN, token);
             prefs.putString(KEY_USERNAME, username != null ? username : "");
+            if (lastConnectedUsername != null && !lastConnectedUsername.isEmpty()) {
+                prefs.putString(KEY_LAST_CONNECTED_USERNAME, lastConnectedUsername);
+            }
         } else {
             prefs.remove(KEY_TOKEN);
             prefs.remove(KEY_USERNAME);

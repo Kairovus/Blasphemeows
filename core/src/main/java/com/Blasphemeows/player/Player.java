@@ -35,6 +35,8 @@ public class Player {
     private boolean facingRight = true;
     private boolean invincible = false;
     private boolean grounded = true;
+    private boolean wasGrounded = false;
+    private boolean standingOnOneWay = false;
     private boolean droppingThroughPlatform = false;
     private float dropThroughTimer = 0f;
     private float moveSpeed = 205f;
@@ -77,6 +79,10 @@ public class Player {
         // State machine update
         stateMachine.update(delta);
         comboManager.update(delta, this);
+
+        // Snapshot whether the player entered this physics step grounded (and not jumping/dropping).
+        wasGrounded = grounded;
+        standingOnOneWay = false;
 
         // Apply gravity unless executing Seismic Slam or hovering during Monk Dash
         boolean suppressGravity = stateMachine.getCurrentState() instanceof SeismicSlamState
@@ -139,6 +145,8 @@ public class Player {
 
         velocityY = jumpVelocity;
         grounded = false;
+        wasGrounded = false;
+        standingOnOneWay = false;
         stateMachine.changeState(new JumpState());
         attributes.notifyCombatLog("⬆️ Jumped into the air!");
     }
@@ -195,11 +203,13 @@ public class Player {
 
     public void dropThroughPlatform() {
         if (stateMachine.getCurrentState() instanceof ComboRecoveryState) return;
-        // Can only drop through if currently above the base world ground
-        if (y > groundY + 4f && grounded) {
+        // Can only drop through when standing on a one-way platform above the base world ground
+        if (grounded && standingOnOneWay && y > groundY + 4f) {
             droppingThroughPlatform = true;
             dropThroughTimer = 0.28f;
             grounded = false;
+            wasGrounded = false;
+            standingOnOneWay = false;
             velocityY = -75f;
             if (stateMachine.getCurrentState() instanceof IdleState || stateMachine.getCurrentState() instanceof MoveState) {
                 stateMachine.changeState(new JumpState());
@@ -374,6 +384,8 @@ public class Player {
         this.velocityX = 0f;
         this.velocityY = 0f;
         this.grounded = true;
+        this.wasGrounded = false;
+        this.standingOnOneWay = false;
         this.invincible = false;
         this.droppingThroughPlatform = false;
         this.dropThroughTimer = 0f;
@@ -391,6 +403,22 @@ public class Player {
 
     public void setGrounded(boolean grounded) {
         this.grounded = grounded;
+    }
+
+    public boolean wasGrounded() {
+        return wasGrounded;
+    }
+
+    public void setWasGrounded(boolean wasGrounded) {
+        this.wasGrounded = wasGrounded;
+    }
+
+    public boolean isStandingOnOneWay() {
+        return standingOnOneWay;
+    }
+
+    public void setStandingOnOneWay(boolean standingOnOneWay) {
+        this.standingOnOneWay = standingOnOneWay;
     }
 
     public void setInvincible(boolean invincible) { this.invincible = invincible; }

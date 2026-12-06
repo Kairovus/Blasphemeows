@@ -1,23 +1,26 @@
 package com.Blasphemeows.score;
 
 import com.Blasphemeows.enemy.Enemy;
+import com.Blasphemeows.net.AuthSession;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Preferences;
 
 /**
- * Accumulates run score from defeated enemies and tracks unsubmitted/pending scores safely.
- * Scores are preserved across guest runs and failed submissions until successfully submitted
- * or explicitly discarded (e.g. New Game).
+ * Accumulates run score from defeated enemies and tracks unsubmitted/pending scores
+ * strictly isolated per authenticated Supabase account (and separately for guest mode).
+ * Scores never leak or migrate between guest mode and authenticated accounts.
  */
 public final class ScoreTracker {
     private static final ScoreTracker INSTANCE = new ScoreTracker();
     private static final String PREFERENCES_NAME = "com.blasphemeows.score.state";
-    private static final String KEY_PENDING_SCORE = "pendingScore";
+    private static final String KEY_PENDING_GUEST = "pendingScore.guest";
+    private static final String KEY_PENDING_ACCOUNT_PREFIX = "pendingScore.account.";
 
     private long currentScore = 0L;
     private long pendingScore = 0L;
     private boolean submissionInFlight = false;
-    private boolean initialized = false;
+    private String loadedKey = null;
+    private String submissionKey = null;
 
     private ScoreTracker() {}
 
@@ -25,15 +28,40 @@ public final class ScoreTracker {
         return INSTANCE;
     }
 
+    private String getActivePendingScoreKey() {
+        AuthSession session = AuthSession.getInstance();
+        String username = session.getUsername();
+        if (session.isLoggedIn() && username != null && !username.trim().isEmpty()) {
+            return KEY_PENDING_ACCOUNT_PREFIX + username.trim();
+        }
+        return KEY_PENDING_GUEST;
+    }
+
     private void ensureLoaded() {
-        if (initialized) {
+        String activeKey = getActivePendingScoreKey();
+        if (activeKey.equals(loadedKey)) {
             return;
         }
-        initialized = true;
+        loadedKey = activeKey;
+        currentScore = 0L;
+        submissionInFlight = false;
+        submissionKey = null;
         if (Gdx.app != null) {
             Preferences prefs = Gdx.app.getPreferences(PREFERENCES_NAME);
-            pendingScore = Math.max(0L, prefs.getLong(KEY_PENDING_SCORE, 0L));
+            pendingScore = Math.max(0L, prefs.getLong(activeKey, 0L));
+        } else {
+            pendingScore = 0L;
         }
+    }
+
+    /** Resets transient run score and reloads pending score for the currently active account/guest scope. */
+    public synchronized void onAccountChanged() {
+        loadedKey = null;
+        currentScore = 0L;
+        pendingScore = 0L;
+        submissionInFlight = false;
+        submissionKey = null;
+        ensureLoaded();
     }
 
     public synchronized void addKill(Enemy enemy) {
@@ -52,26 +80,27 @@ public final class ScoreTracker {
         return pendingScore;
     }
 
-    /** Total unsubmitted score (active run + any pending score from prior failed/guest runs). */
+    /** Total unsubmitted score for the active account/guest scope. */
     public synchronized long getTotalUnsubmittedScore() {
         ensureLoaded();
         return currentScore + pendingScore;
     }
 
     public synchronized boolean isSubmissionInFlight() {
+        ensureLoaded();
         return submissionInFlight;
     }
 
     /**
-     * Moves the active run's score into {@code pendingScore} at run end without erasing it,
-     * ensuring guest or offline scores are preserved until submitted or discarded.
+     * Moves the active run's score into {@code pendingScore} for the active scope at run end
+     * without erasing it, preserving offline scores until submitted or explicitly reset.
      */
     public synchronized long finalizeRunScore() {
         ensureLoaded();
         if (currentScore > 0L) {
             pendingScore += currentScore;
             currentScore = 0L;
-            persistPending();
+            persistPending(loadedKey, pendingScore);
         }
         return pendingScore;
     }
@@ -79,7 +108,7 @@ public final class ScoreTracker {
     /**
      * Attempts to begin an async submission for the current/pending score.
      * Returns the positive score snapshot to submit, or 0 if nothing is available
-     * or a submission is already in flight (preventing duplicate submissions).
+     * or a submission is already in flight.
      */
     public synchronized long beginSubmission() {
         ensureLoaded();
@@ -91,18 +120,29 @@ public final class ScoreTracker {
             return 0L;
         }
         submissionInFlight = true;
+        submissionKey = loadedKey;
         return total;
     }
 
     /**
-     * Marks a submission of {@code submittedAmount} as succeeded, deducting only the amount
-     * actually accepted by the backend so any newer kills are preserved.
+     * Marks a submission of {@code submittedAmount} as succeeded, deducting only from the
+     * account scope that initiated the submission.
      */
     public synchronized void confirmSubmissionSuccess(long submittedAmount) {
-        ensureLoaded();
-        pendingScore = Math.max(0L, pendingScore - Math.max(0L, submittedAmount));
+        String targetKey = submissionKey;
         submissionInFlight = false;
-        persistPending();
+        submissionKey = null;
+        long deducted = Math.max(0L, submittedAmount);
+
+        ensureLoaded();
+        if (targetKey == null || targetKey.equals(loadedKey)) {
+            pendingScore = Math.max(0L, pendingScore - deducted);
+            persistPending(loadedKey, pendingScore);
+        } else if (Gdx.app != null) {
+            Preferences prefs = Gdx.app.getPreferences(PREFERENCES_NAME);
+            long stored = Math.max(0L, prefs.getLong(targetKey, 0L));
+            persistPending(targetKey, Math.max(0L, stored - deducted));
+        }
     }
 
     /**
@@ -110,35 +150,38 @@ public final class ScoreTracker {
      */
     public synchronized void markSubmissionFailed() {
         submissionInFlight = false;
-        persistPending();
+        submissionKey = null;
+        ensureLoaded();
+        persistPending(loadedKey, pendingScore);
     }
 
     /**
-     * Deprecated unsafe helper retained for compatibility: delegates to {@link #finalizeRunScore()}
-     * without silently destroying unsubmitted score.
+     * Deprecated compatibility helper: delegates to {@link #finalizeRunScore()}.
      */
     public synchronized long takeScoreForSubmit() {
         return finalizeRunScore();
     }
 
-    /** Clears active and pending local scores (e.g. when starting a brand new game). */
+    /** Clears active and pending local scores for the current account/guest scope only. */
     public synchronized void reset() {
+        String activeKey = getActivePendingScoreKey();
+        loadedKey = activeKey;
         currentScore = 0L;
         pendingScore = 0L;
         submissionInFlight = false;
-        initialized = true;
-        persistPending();
+        submissionKey = null;
+        persistPending(activeKey, 0L);
     }
 
-    private void persistPending() {
-        if (Gdx.app == null) {
+    private void persistPending(String key, long value) {
+        if (Gdx.app == null || key == null) {
             return;
         }
         Preferences prefs = Gdx.app.getPreferences(PREFERENCES_NAME);
-        if (pendingScore > 0L) {
-            prefs.putLong(KEY_PENDING_SCORE, pendingScore);
+        if (value > 0L) {
+            prefs.putLong(key, value);
         } else {
-            prefs.remove(KEY_PENDING_SCORE);
+            prefs.remove(key);
         }
         prefs.flush();
     }

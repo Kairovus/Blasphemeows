@@ -263,18 +263,9 @@ public class HubMapManager implements Disposable {
         mapRenderer.render();
     }
 
-    /** Resolves player collisions against all Tiled Collision objects (solid first, then one-way). */
+    /** Resolves player collisions against all Tiled Collision objects (axis-separated solid pass, then one-way). */
     public void resolveCollisions(Player player, float previousX, float previousY) {
-        for (PolygonCollider collider : colliders) {
-            if (!collider.isOneWay()) {
-                collider.resolveCollision(player, previousX, previousY);
-            }
-        }
-        for (PolygonCollider collider : colliders) {
-            if (collider.isOneWay()) {
-                collider.resolveCollision(player, previousX, previousY);
-            }
-        }
+        PolygonCollider.resolveAll(colliders, player, previousX, previousY);
     }
 
     /** Clamps the player horizontally to map bounds and rescues them if they fall below the map. */

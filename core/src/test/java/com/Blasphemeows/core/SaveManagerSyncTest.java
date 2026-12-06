@@ -3,9 +3,11 @@ package com.Blasphemeows.core;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.Blasphemeows.combat.GreatswordAttackStrategy;
+import com.Blasphemeows.enemy.TempleMonk;
 import com.Blasphemeows.model.PlayerAttributes;
 import com.Blasphemeows.net.AuthSession;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.score.ScoreTracker;
 import com.badlogic.gdx.Application;
 import com.badlogic.gdx.Files;
 import com.badlogic.gdx.Gdx;
@@ -81,16 +83,18 @@ class SaveManagerSyncTest {
                     return null;
                 });
 
-        AuthSession.getInstance().clear();
+        AuthSession.getInstance().clearAllHistory();
         SaveManager.getInstance().onLogout();
+        ScoreTracker.getInstance().reset();
         SaveManager.getInstance().setSyncStatusListener(statusHistory::add);
     }
 
     @AfterEach
     void tearDown() {
         SaveManager.getInstance().setSyncStatusListener(null);
-        AuthSession.getInstance().clear();
+        AuthSession.getInstance().clearAllHistory();
         SaveManager.getInstance().onLogout();
+        ScoreTracker.getInstance().reset();
     }
 
     @Test
@@ -168,11 +172,13 @@ class SaveManagerSyncTest {
     }
 
     @Test
-    void loginWithNoCloudSaveMigratesGuestSaveAfterSuccessfulUpload() {
+    void loginWithNoCloudSaveStartsFreshAndNeverMigratesGuestOrOtherLocalSave() {
+        // Guest has local save at level 4
         AuthSession.getInstance().enterGuestMode();
         prefsStore.computeIfAbsent("com.blasphemeows.game.save", k -> new InMemoryPreferences())
                 .putString("saveData.guest", "{\"level\":4,\"equippedWeapon\":\"GREATSWORD\"}");
 
+        // New Supabase account logs in with empty cloud (HTTP 204)
         AuthSession.getInstance().set("jwt-newuser", "newuser");
         List<String> uploadedBodies = new ArrayList<>();
         httpHandler = (req, listener) -> {
@@ -188,51 +194,89 @@ class SaveManagerSyncTest {
         SaveManager.getInstance().synchronizeAfterAuth((synced, msg) -> syncedRef.set(synced));
 
         assertTrue(Boolean.TRUE.equals(syncedRef.get()));
-        assertEquals(1, uploadedBodies.size());
-        assertTrue(uploadedBodies.get(0).contains("\"level\":4"));
-        assertTrue(SaveManager.getInstance().hasSaveFile());
-        assertEquals(4, SaveManager.getInstance().getCurrentSaveData().level);
+        assertTrue(uploadedBodies.isEmpty(), "Guest save must never be auto-migrated/uploaded to a new account");
+        assertFalse(SaveManager.getInstance().hasSaveFile(), "New Supabase account with no cloud save must start fresh");
+        assertEquals(1, SaveManager.getInstance().getCurrentSaveData().level);
         assertFalse(SaveManager.getInstance().hasUnsyncedAccountSave());
         assertEquals(SaveManager.SyncStatus.SYNCED, SaveManager.getInstance().getSyncStatus());
     }
 
     @Test
-    void failedGuestMigrationRetainsGuestSaveAndAllowsRetry() {
-        AuthSession.getInstance().enterGuestMode();
-        prefsStore.computeIfAbsent("com.blasphemeows.game.save", k -> new InMemoryPreferences())
-                .putString("saveData.guest", "{\"level\":3,\"equippedWeapon\":\"SPEAR\"}");
+    void localGuestModeLoadsFromLastConnectedAccountWithoutMarkingCloudDirty() {
+        // Account alice connects and loads level 7 from Supabase
+        AuthSession.getInstance().set("jwt-alice", "alice");
+        assertTrue(SaveManager.getInstance().importCloudSave("{\"level\":7,\"equippedWeapon\":\"SPEAR\"}"));
 
+        // User logs out and enters Guest Mode (offline)
+        AuthSession.getInstance().clear();
+        SaveManager.getInstance().onLogout();
+        AuthSession.getInstance().enterGuestMode();
+        SaveManager.getInstance().refreshActiveLocalSave();
+
+        assertEquals("alice", AuthSession.getInstance().getLastConnectedUsername());
+        assertTrue(SaveManager.getInstance().hasSaveFile(), "Guest/local mode should load from last connected account");
+        Player player = new Player(new PlayerAttributes(10, 10, 10, 10), new GreatswordAttackStrategy());
+        assertTrue(SaveManager.getInstance().loadGame(player));
+        assertEquals(7, player.getAttributes().getLevel());
+
+        // Saving locally in Guest Mode updates local save without marking cloudDirty or touching Supabase
+        player.getAttributes().setLevel(8);
+        assertTrue(SaveManager.getInstance().saveGame(player, null));
+
+        // When bob (another Supabase account) logs in with empty cloud, he starts completely fresh
         AuthSession.getInstance().set("jwt-bob", "bob");
         httpHandler = (req, listener) -> {
             if ("GET".equals(req.getMethod())) {
                 listener.handleHttpResponse(response(204, ""));
-            } else if ("PUT".equals(req.getMethod())) {
-                listener.failed(new RuntimeException("Connection timed out"));
             }
         };
+        AtomicReference<Boolean> bobSynced = new AtomicReference<>();
+        SaveManager.getInstance().synchronizeAfterAuth((synced, msg) -> bobSynced.set(synced));
+        assertTrue(Boolean.TRUE.equals(bobSynced.get()));
+        assertFalse(SaveManager.getInstance().hasSaveFile(), "Bob must not inherit alice's local save");
+        assertEquals("bob", AuthSession.getInstance().getLastConnectedUsername());
 
-        AtomicReference<Boolean> syncedRef = new AtomicReference<>();
-        SaveManager.getInstance().synchronizeAfterAuth((synced, msg) -> syncedRef.set(synced));
+        // When alice logs back in online, cloudDirty is still false so Supabase remains authoritative
+        AuthSession.getInstance().set("jwt-alice", "alice");
+        assertFalse(SaveManager.getInstance().hasUnsyncedAccountSave(),
+                "Guest-mode local edits must not mark alice's account cloudDirty");
+    }
 
-        assertFalse(Boolean.TRUE.equals(syncedRef.get()));
-        assertEquals(SaveManager.SyncStatus.FAILED, SaveManager.getInstance().getSyncStatus());
-        assertFalse(SaveManager.getInstance().hasSaveFile()); // Account slot not falsely populated
-        assertNotNull(SaveManager.getInstance().getGuestSaveJson()); // Guest save retained
+    @Test
+    void scoreTrackerIsolatesPendingAndRunScoresPerAccountAndGuest() {
+        TempleMonk enemy = new TempleMonk(0f, 0f);
 
-        // Now retry when server comes back
-        httpHandler = (req, listener) -> {
-            if ("GET".equals(req.getMethod())) {
-                listener.handleHttpResponse(response(204, ""));
-            } else if ("PUT".equals(req.getMethod())) {
-                listener.handleHttpResponse(response(200, req.getContent()));
-            }
-        };
+        // Earn score in Guest Mode
+        AuthSession.getInstance().enterGuestMode();
+        ScoreTracker.getInstance().onAccountChanged();
+        ScoreTracker.getInstance().addKill(enemy);
+        ScoreTracker.getInstance().finalizeRunScore();
+        long guestScore = ScoreTracker.getInstance().getPendingScore();
+        assertTrue(guestScore > 0L);
 
-        SaveManager.getInstance().synchronizeAfterAuth((synced, msg) -> syncedRef.set(synced));
-        assertTrue(Boolean.TRUE.equals(syncedRef.get()));
-        assertEquals(SaveManager.SyncStatus.SYNCED, SaveManager.getInstance().getSyncStatus());
-        assertTrue(SaveManager.getInstance().hasSaveFile());
-        assertEquals(3, SaveManager.getInstance().getCurrentSaveData().level);
+        // Log in as alice -> must NOT inherit guest score
+        AuthSession.getInstance().set("jwt-alice", "alice");
+        ScoreTracker.getInstance().onAccountChanged();
+        assertEquals(0L, ScoreTracker.getInstance().getTotalUnsubmittedScore(),
+                "Guest score must never migrate to an authenticated account");
+
+        // Earn score as alice
+        ScoreTracker.getInstance().addKill(enemy);
+        ScoreTracker.getInstance().addKill(enemy);
+        ScoreTracker.getInstance().finalizeRunScore();
+        long aliceScore = ScoreTracker.getInstance().getPendingScore();
+        assertEquals(guestScore * 2, aliceScore);
+
+        // Switch to bob -> bob has 0 score, not alice's score
+        AuthSession.getInstance().set("jwt-bob", "bob");
+        ScoreTracker.getInstance().onAccountChanged();
+        assertEquals(0L, ScoreTracker.getInstance().getTotalUnsubmittedScore(),
+                "Alice's score must never leak into bob's account");
+
+        // Switch back to alice -> alice's own pending score is preserved
+        AuthSession.getInstance().set("jwt-alice", "alice");
+        ScoreTracker.getInstance().onAccountChanged();
+        assertEquals(aliceScore, ScoreTracker.getInstance().getPendingScore());
     }
 
     @Test
