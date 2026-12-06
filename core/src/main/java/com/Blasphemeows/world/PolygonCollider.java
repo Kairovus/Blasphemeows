@@ -1,5 +1,6 @@
 package com.Blasphemeows.world;
 
+import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.player.Player;
 import com.badlogic.gdx.math.EarClippingTriangulator;
 import com.badlogic.gdx.utils.ShortArray;
@@ -77,6 +78,41 @@ public class PolygonCollider {
     public float getMaxX() { return maxX; }
     public float getMinY() { return minY; }
     public float getMaxY() { return maxY; }
+
+    /** Finds the highest walkable edge surface under an entity's foot span at or below maxAllowedY. */
+    public float findWalkableSurfaceY(float ex, float ew, float maxAllowedY) {
+        if (ex + ew < minX - 2f || ex > maxX + 2f || minY > maxAllowedY) {
+            return Float.NaN;
+        }
+        return getTopSurfaceY(ex + ew * 0.5f, ex + 4f, ex + ew - 4f, maxAllowedY);
+    }
+
+    /** Prevents grounded enemies from walking horizontally through solid vertical walls. */
+    public void pushEnemyOutOfSolidWalls(Enemy enemy) {
+        if (oneWay || enemy == null) {
+            return;
+        }
+        float ex = enemy.getX();
+        float ey = enemy.getY();
+        float ew = enemy.getWidth();
+        float eh = enemy.getHeight();
+        // Raise bottom margin slightly so walkable slopes at foot level do not wall-block
+        float checkY = ey + 14f;
+        float checkH = Math.max(8f, eh - 14f);
+        if (ex + ew < minX || ex > maxX || checkY + checkH < minY || checkY > maxY) {
+            return;
+        }
+        for (int i = 0; i + 5 < triangles.length; i += 6) {
+            float[] mtv = computeBoxTriangleMTV(
+                    enemy.getX(), checkY, ew, checkH,
+                    triangles[i], triangles[i + 1],
+                    triangles[i + 2], triangles[i + 3],
+                    triangles[i + 4], triangles[i + 5]);
+            if (mtv != null && Math.abs(mtv[0]) > 0.01f && Math.abs(mtv[1]) < Math.abs(mtv[0])) {
+                enemy.setX(enemy.getX() + mtv[0]);
+            }
+        }
+    }
 
     /** Resolves collision between the player and this polygon. */
     public boolean resolveCollision(Player player, float previousX, float previousY) {

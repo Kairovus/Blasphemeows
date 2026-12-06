@@ -18,6 +18,7 @@ public class ShieldBulwark extends Enemy {
     private float phaseTimer = 0f;
     private final float bashCooldown = 3.5f;
     private float cooldownTimer = 0f;
+    private boolean moving = false;
 
     public ShieldBulwark(float x, float y) {
         super("Shield Bulwark", x, y, 44f, 56f, 180, 50f);
@@ -35,6 +36,7 @@ public class ShieldBulwark extends Enemy {
         if (isStunnedOrFrozen()) {
             isVulnerableWindow = false;
             telegraphingAttack = false;
+            moving = false;
             phase = ActionPhase.GUARDING;
             phaseTimer = 0f;
             clearAttackHitbox();
@@ -44,6 +46,7 @@ public class ShieldBulwark extends Enemy {
         facingRight = player.getX() > x;
         float distToPlayer = Math.abs(player.getX() - x);
         phaseTimer += delta;
+        moving = false;
 
         switch (phase) {
             case GUARDING:
@@ -55,6 +58,7 @@ public class ShieldBulwark extends Enemy {
                 // Move slowly towards player with shield raised
                 if (distToPlayer > 50f) {
                     x += (facingRight ? 1f : -1f) * moveSpeed * delta;
+                    moving = true;
                 } else if (cooldownTimer >= bashCooldown) {
                     // Enter attack window!
                     phase = ActionPhase.WINDUP;
@@ -113,5 +117,17 @@ public class ShieldBulwark extends Enemy {
 
     public boolean isInVulnerableWindow() {
         return isVulnerableWindow;
+    }
+
+    public String getActionPhaseName() {
+        return phase.name();
+    }
+
+    public float getPhaseTimer() {
+        return phaseTimer;
+    }
+
+    public boolean isMoving() {
+        return moving;
     }
 }

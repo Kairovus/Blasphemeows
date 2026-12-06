@@ -34,37 +34,44 @@ public class AssetManager {
         if (textureMap.containsKey(filename)) return textureMap.get(filename);
         if (Gdx.files != null && Gdx.files.internal(filename).exists()) {
             Pixmap raw = new Pixmap(Gdx.files.internal(filename));
-            Pixmap clean = new Pixmap(raw.getWidth(), raw.getHeight(), Pixmap.Format.RGBA8888);
-
             boolean isBlackBg = filename.toLowerCase().endsWith(".jpg") || filename.toLowerCase().endsWith(".jpeg");
+            boolean alreadyTransparent = !isBlackBg && (raw.getPixel(0, 0) & 0xff) == 0;
 
-            for (int y = 0; y < raw.getHeight(); y++) {
-                for (int x = 0; x < raw.getWidth(); x++) {
-                    int pixel = raw.getPixel(x, y);
-                    int r = (pixel >>> 24) & 0xff;
-                    int g = (pixel >>> 16) & 0xff;
-                    int b = (pixel >>> 8) & 0xff;
+            Texture texture;
+            if (alreadyTransparent) {
+                texture = new Texture(raw);
+                raw.dispose();
+            } else {
+                Pixmap clean = new Pixmap(raw.getWidth(), raw.getHeight(), Pixmap.Format.RGBA8888);
 
-                    if (isBlackBg) {
-                        if (r < 24 && g < 24 && b < 24) {
-                            clean.drawPixel(x, y, 0x00000000);
+                for (int y = 0; y < raw.getHeight(); y++) {
+                    for (int x = 0; x < raw.getWidth(); x++) {
+                        int pixel = raw.getPixel(x, y);
+                        int r = (pixel >>> 24) & 0xff;
+                        int g = (pixel >>> 16) & 0xff;
+                        int b = (pixel >>> 8) & 0xff;
+
+                        if (isBlackBg) {
+                            if (r < 24 && g < 24 && b < 24) {
+                                clean.drawPixel(x, y, 0x00000000);
+                            } else {
+                                clean.drawPixel(x, y, pixel);
+                            }
                         } else {
-                            clean.drawPixel(x, y, pixel);
-                        }
-                    } else {
-                        if (r > 240 && g > 240 && b > 240) {
-                            clean.drawPixel(x, y, 0x00000000);
-                        } else {
-                            clean.drawPixel(x, y, pixel);
+                            if (r > 240 && g > 240 && b > 240) {
+                                clean.drawPixel(x, y, 0x00000000);
+                            } else {
+                                clean.drawPixel(x, y, pixel);
+                            }
                         }
                     }
                 }
+                raw.dispose();
+                texture = new Texture(clean);
+                clean.dispose();
             }
-            raw.dispose();
 
-            Texture texture = new Texture(clean);
             texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-            clean.dispose();
             textureMap.put(filename, texture);
             return texture;
         }
@@ -236,6 +243,33 @@ public class AssetManager {
         }
     }
 
+    public void registerFrameRangeAnimation(String key, String filename, int totalRows, int totalCols,
+                                            int startIndex, int endIndex, float frameDuration,
+                                            Animation.PlayMode playMode) {
+        Texture tex = loadTexture(filename);
+        if (tex != null) {
+            int tileWidth = tex.getWidth() / totalCols;
+            int tileHeight = tex.getHeight() / totalRows;
+            TextureRegion[][] grid = TextureRegion.split(tex, tileWidth, tileHeight);
+            int total = totalRows * totalCols;
+            int clampedStart = Math.max(0, startIndex);
+            int clampedEnd = Math.min(total - 1, endIndex);
+            if (clampedEnd >= clampedStart) {
+                int count = clampedEnd - clampedStart + 1;
+                TextureRegion[] frames = new TextureRegion[count];
+                for (int i = 0; i < count; i++) {
+                    int idx = clampedStart + i;
+                    frames[i] = grid[idx / totalCols][idx % totalCols];
+                }
+                Animation<TextureRegion> anim = new Animation<>(frameDuration, frames);
+                anim.setPlayMode(playMode);
+                animationMap.put(key, anim);
+                frameMap.put(key, frames);
+                textureRegionMap.put(key, frames[0]);
+            }
+        }
+    }
+
     public TextureRegion getTextureRegion(String key) { return textureRegionMap.get(key); }
     public TextureRegion getRegion(String key) { return getTextureRegion(key); }
     public Animation<TextureRegion> getAnimation(String key) { return animationMap.get(key); }
@@ -278,11 +312,12 @@ public class AssetManager {
         registerAnimationFromSheet("brute_windup", "sprites/forge_brute.png", 48, 60, 2, 0, 3, 0.20f, Animation.PlayMode.NORMAL);
         registerAnimationFromSheet("brute_slam",   "sprites/forge_brute.png", 48, 60, 3, 0, 3, 0.08f, Animation.PlayMode.NORMAL);
 
-        // ---- ENEMY: ShieldBulwark ----
-        registerAnimationFromSheet("bulwark_idle",     "sprites/shield_bulwark.png", 44, 56, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);
-        registerAnimationFromSheet("bulwark_guard",    "sprites/shield_bulwark.png", 44, 56, 1, 0, 2, 0.20f, Animation.PlayMode.LOOP);
-        registerAnimationFromSheet("bulwark_windup",   "sprites/shield_bulwark.png", 44, 56, 2, 0, 3, 0.20f, Animation.PlayMode.NORMAL);
-        registerAnimationFromSheet("bulwark_bash",     "sprites/shield_bulwark.png", 44, 56, 3, 0, 3, 0.08f, Animation.PlayMode.NORMAL);
+        // ---- ENEMY: ShieldBulwark (Armored Rhino — 3x4 uniform 320x320 sheets) ----
+        registerMultiRowAnimation("bulwark_idle",       "ShieldBulwark/ShieldBulwark_Idle.png",   3, 4, 0, 2, 0.11f,  Animation.PlayMode.LOOP);
+        registerMultiRowAnimation("bulwark_walk",       "ShieldBulwark/ShieldBulwark_Walk.png",   3, 4, 0, 2, 0.09f,  Animation.PlayMode.LOOP);
+        registerFrameRangeAnimation("bulwark_windup",   "ShieldBulwark/ShieldBulwark_Attack.png", 3, 4, 0, 4,  0.16f,  Animation.PlayMode.NORMAL);
+        registerFrameRangeAnimation("bulwark_bash",     "ShieldBulwark/ShieldBulwark_Attack.png", 3, 4, 5, 7,  0.115f, Animation.PlayMode.NORMAL);
+        registerFrameRangeAnimation("bulwark_recovery", "ShieldBulwark/ShieldBulwark_Attack.png", 3, 4, 8, 11, 0.125f, Animation.PlayMode.NORMAL);
 
         // ---- ENEMY: Spire caster ----
         registerAnimationFromSheet("pyromancer_idle",   "sprites/pyromancer.png", 30, 48, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);
