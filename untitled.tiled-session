@@ -78,18 +78,18 @@
             "scaleInDock": 1
         },
         "assets/maps/ashen_foundry.tmx": {
-            "scale": 0.75,
-            "selectedLayer": 5,
+            "scale": 0.5,
+            "selectedLayer": 3,
             "viewCenter": {
-                "x": 3086,
-                "y": 457.99999999999994
+                "x": 1873,
+                "y": 221
             }
         },
         "assets/maps/forgotten_temple.tmx": {
             "scale": 0.75,
             "selectedLayer": 3,
             "viewCenter": {
-                "x": 735.3333333333334,
+                "x": 1910,
                 "y": 411.33333333333326
             }
         },
@@ -97,7 +97,7 @@
             "scale": 0.75,
             "selectedLayer": 3,
             "viewCenter": {
-                "x": 2034,
+                "x": 1903.333333333333,
                 "y": 271.33333333333326
             }
         },
@@ -105,11 +105,11 @@
             "expandedObjectLayers": [
                 6
             ],
-            "scale": 1.5,
+            "scale": 0.75,
             "selectedLayer": 4,
             "viewCenter": {
-                "x": 787.6666666666665,
-                "y": 361.66666666666663
+                "x": 803.3333333333334,
+                "y": 237.99999999999994
             }
         },
         "assets/maps/main_hub.tmx#blasphemeows_solid_tileset": {
@@ -129,8 +129,8 @@
             "scale": 0.25,
             "selectedLayer": 3,
             "viewCenter": {
-                "x": 620,
-                "y": 414
+                "x": 1920,
+                "y": 480
             }
         },
         "assets/maps/tiles.tsx": {

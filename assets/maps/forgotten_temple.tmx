@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="254" height="50" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="48">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="254" height="50" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="50">
   <properties>
     <property name="groundY" type="float" value="0" />
   </properties>
@@ -396,6 +396,20 @@
         <property name="objectType" value="checkpoint" />
       </properties>
     </object>
+    <object id="47" name="temple_checkpoint_mid" x="1696" y="652" width="40" height="68">
+      <properties>
+        <property name="interactable" type="bool" value="true" />
+        <property name="objectType" value="checkpoint" />
+        <property name="label" value="Sunken Courtyard Shrine" />
+      </properties>
+    </object>
+    <object id="48" name="temple_checkpoint_east" x="3360" y="556" width="40" height="68">
+      <properties>
+        <property name="interactable" type="bool" value="true" />
+        <property name="objectType" value="checkpoint" />
+        <property name="label" value="Eastern Sanctum Shrine" />
+      </properties>
+    </object>
   </objectgroup>
   <objectgroup id="6" name="SpawnPoints">
     <object id="41" name="Spawn" x="192" y="480" width="32" height="64" />
@@ -415,7 +429,7 @@
         <property name="enemyType" value="special" />
       </properties>
     </object>
-    <object id="47" name="boss_1" x="3750" y="474" width="72" height="150">
+    <object id="49" name="boss_1" x="3750" y="474" width="72" height="150">
       <properties>
         <property name="enemyType" value="boss" />
       </properties>
