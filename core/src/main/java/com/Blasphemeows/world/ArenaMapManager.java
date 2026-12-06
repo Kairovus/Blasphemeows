@@ -67,6 +67,7 @@ public class ArenaMapManager implements Disposable {
     private float minX;
     private float maxX;
     private float groundY = 80f;
+    private float baseGroundContourY = 80f;
 
     private final List<PolygonCollider> colliders = new ArrayList<PolygonCollider>();
     private PolygonCollider groundContourCollider;
@@ -146,6 +147,7 @@ public class ArenaMapManager implements Disposable {
 
         parseBoundsLayer();
         parseCollisionLayer();
+        this.baseGroundContourY = computeBaseGroundContourY();
         parseSpawnPointsLayer();
         parseInteractablesLayer();
     }
@@ -622,6 +624,28 @@ public class ArenaMapManager implements Disposable {
             }
         }
         return Float.isNaN(lowestFloorY) ? groundY : lowestFloorY;
+    }
+
+    private float computeBaseGroundContourY() {
+        float startX = maxX > minX ? (minX + 16f) : 16f;
+        float endX = maxX > minX ? (maxX - 16f) : Math.max(16f, mapWidth - 16f);
+        if (endX <= startX) {
+            return sampleGroundContourY(startX);
+        }
+        float minY = Float.NaN;
+        int samples = 32;
+        for (int i = 0; i < samples; i++) {
+            float t = i / (float) (samples - 1);
+            float y = sampleGroundContourY(startX + (endX - startX) * t);
+            if (!Float.isNaN(y) && (Float.isNaN(minY) || y < minY)) {
+                minY = y;
+            }
+        }
+        return Float.isNaN(minY) ? groundY : minY;
+    }
+
+    public float getBaseGroundContourY() {
+        return baseGroundContourY;
     }
 
     public boolean hasSolidCollision() {

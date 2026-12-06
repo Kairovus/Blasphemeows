@@ -42,19 +42,10 @@ public class ParallaxBackground implements Disposable {
     private final List<Layer> layers = new ArrayList<Layer>();
     private final float groundLineFraction;
     private final float minDrawHeight;
-    private Color groundFillColor;
-    private Color groundRimColor;
-    private Texture solidPixel;
 
     public ParallaxBackground(float groundLineFraction, float minDrawHeight) {
         this.groundLineFraction = groundLineFraction;
         this.minDrawHeight = minDrawHeight;
-    }
-
-    public ParallaxBackground setGroundFillColors(Color fillColor, Color rimColor) {
-        this.groundFillColor = fillColor != null ? new Color(fillColor) : null;
-        this.groundRimColor = rimColor != null ? new Color(rimColor) : null;
-        return this;
     }
 
     public ParallaxBackground addLayer(String internalPath, float parallaxX, float parallaxY, float offsetX, boolean clampTop) {
@@ -89,17 +80,6 @@ public class ParallaxBackground implements Disposable {
             }
         }
         return false;
-    }
-
-    private void ensureSolidPixel() {
-        if (solidPixel != null) {
-            return;
-        }
-        Pixmap pm = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        pm.setColor(Color.WHITE);
-        pm.fill();
-        solidPixel = new Texture(pm);
-        pm.dispose();
     }
 
     public boolean hasLayers() {
@@ -162,20 +142,6 @@ public class ParallaxBackground implements Disposable {
                             0, tex.getHeight() - 2, tex.getWidth(), 2, false, false);
                 }
             }
-
-            if (!layer.clampTop && layer.opaqueBottom && drawY > camBottom
-                    && i == layers.size() - 1 && groundFillColor != null) {
-                ensureSolidPixel();
-                float stripW = (camRight - camLeft) + 4f;
-                float stripH = (drawY - camBottom) + 4f;
-                batch.setColor(groundFillColor);
-                batch.draw(solidPixel, camLeft - 2f, camBottom, stripW, stripH);
-                if (groundRimColor != null) {
-                    batch.setColor(groundRimColor);
-                    batch.draw(solidPixel, camLeft - 2f, drawY + 1f, stripW, 3f);
-                }
-                batch.setColor(Color.WHITE);
-            }
         }
 
         batch.end();
@@ -189,9 +155,5 @@ public class ParallaxBackground implements Disposable {
             }
         }
         layers.clear();
-        if (solidPixel != null) {
-            solidPixel.dispose();
-            solidPixel = null;
-        }
     }
 }

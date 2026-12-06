@@ -354,7 +354,6 @@ public class GameScreen extends ScreenAdapter {
     private final List<HudLogEntry> hudCombatLogs = new ArrayList<HudLogEntry>();
     private final float groundY = 80f;
     private float activeGroundY = 80f;
-    private float parallaxGroundY = 80f;
 
     public GameScreen(Main game, boolean continueSave) {
         this.game = game;
@@ -532,8 +531,7 @@ public class GameScreen extends ScreenAdapter {
                 && Gdx.files.internal(l1).exists()
                 && Gdx.files.internal(l2).exists()
                 && Gdx.files.internal(l3).exists()) {
-            ParallaxBackground bg = new ParallaxBackground(groundLineFraction, 540f)
-                    .setGroundFillColors(getRegionPlatformColor(region), getRegionPlatformRimColor(region));
+            ParallaxBackground bg = new ParallaxBackground(groundLineFraction, 540f);
             bg.addLayer(l1, 0.15f, 0.20f, -408f, true)
                     .addLayer(l2, 0.45f, 0.60f, -264f, false)
                     .addLayer(l3, 1.00f, 1.00f, 0f, false);
@@ -1614,9 +1612,6 @@ public class GameScreen extends ScreenAdapter {
         worldCamera.position.x = cameraTargetX();
         worldCamera.position.y = cameraTargetY();
         worldCamera.update();
-        parallaxGroundY = activeArenaMap != null
-                ? activeArenaMap.sampleGroundContourY(worldCamera.position.x)
-                : activeGroundY;
     }
 
     private void drawModalScrim(float alpha) {
@@ -1876,13 +1871,10 @@ public class GameScreen extends ScreenAdapter {
             hubMapManager.render(worldCamera);
         } else {
             if (parallaxBg != null) {
-                if (activeArenaMap != null) {
-                    float targetParallaxGroundY = activeArenaMap.sampleGroundContourY(worldCamera.position.x);
-                    parallaxGroundY += (targetParallaxGroundY - parallaxGroundY) * Math.min(1f, delta * 5.5f);
-                } else {
-                    parallaxGroundY = activeGroundY;
-                }
-                parallaxBg.render(batch, worldCamera, parallaxGroundY);
+                float baseGroundY = activeArenaMap != null
+                        ? activeArenaMap.getBaseGroundContourY()
+                        : activeGroundY;
+                parallaxBg.render(batch, worldCamera, baseGroundY);
             } else {
                 float bgMapW = activeArenaMap != null ? activeArenaMap.getMapWidth() : DEFAULT_ARENA_MAX_X;
                 float bgMapH = activeArenaMap != null ? activeArenaMap.getMapHeight() : worldCamera.viewportHeight;
