@@ -391,9 +391,15 @@ public class AssetManager {
         //   0-4 WINDUP (perisai turun, pedang naik) | 5-7 BASH (tebasan api) | 8-11 RECOVERY (balik jaga)
         registerMultiRowAnimation("bulwark_attack", "Enemies/ShieldBulwark/ShieldBulwark_Attack.png", 3, 4, 0, 2, 0.08f, Animation.PlayMode.NORMAL);
 
-        // ---- ENEMY: Spire caster ----
-        registerAnimationFromSheet("pyromancer_idle",   "sprites/pyromancer.png", 30, 48, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);
-        registerAnimationFromSheet("pyromancer_cast",   "sprites/pyromancer.png", 30, 48, 1, 0, 4, 0.10f, Animation.PlayMode.NORMAL);
+        // ---- ENEMY: Pyromancer -> Nature Wizard (penyihir hutan melayang) ----
+        // Tiga sheet badan 1x6, SEL SERAGAM 256x256, tengah badan di (118, 130) di semua frame.
+        registerGridRowAnimation("wiz_idle", "Enemies/NatureWizard/NatureWizard_Idle.png", 1, 6, 0, 6, 0.12f, Animation.PlayMode.LOOP);   // melayang diam
+        registerGridRowAnimation("wiz_fly",  "Enemies/NatureWizard/NatureWizard_Fly.png",  1, 6, 0, 6, 0.10f, Animation.PlayMode.LOOP);   // melayang maju/mundur
+        // Cast: frame dipilih manual oleh Main dari progres Pyromancer
+        //   0-3 CHARGE (orb membesar di tangan) | 4-5 RECOVER (orb sudah lepas jadi proyektil)
+        registerGridRowAnimation("wiz_cast", "Enemies/NatureWizard/NatureWizard_Cast.png", 1, 6, 0, 6, 0.10f, Animation.PlayMode.NORMAL);
+        // Orb terbang (sel 64x64, pusat bola di 40,33, ekor energi ke kiri -> diputar sesuai arah terbang)
+        registerGridRowAnimation("wiz_orb",  "Enemies/NatureWizard/NatureWizard_Orb.png",  1, 6, 0, 6, 0.07f, Animation.PlayMode.LOOP);
 
         // ---- ENEMY: RootWeaver ----
         registerAnimationFromSheet("rootweaver_idle",    "sprites/root_weaver.png", 34, 54, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);

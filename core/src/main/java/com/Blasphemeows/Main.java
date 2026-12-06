@@ -25,6 +25,7 @@ import com.Blasphemeows.core.SaveManager;
 import com.Blasphemeows.enemy.DivingHarpy;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.enemy.ForgeBrute;
+import com.Blasphemeows.enemy.Pyromancer;
 import com.Blasphemeows.enemy.ShieldBulwark;
 import com.Blasphemeows.enemy.ShurikenNinja;
 import com.Blasphemeows.enemy.SlagHurler;
@@ -162,6 +163,19 @@ public class Main extends ApplicationAdapter {
     private static final float BULWARK_BODY_X = 95f;
     private static final float BULWARK_FEET_Y = 152f;
     private static final float BULWARK_HP_BAR_Y = 104f; // health bar di atas cerobong asap
+    // Nature Wizard (Pyromancer). Sel 256x256, titik tengah badan di (118,130) -> ditempel ke tengah hitbox.
+    // 0.38 = tinggi badan +-70 px. Naik/turunkan kalau kegedean/kekecilan.
+    private static final float WIZ_SCALE = 0.38f;
+    private static final float WIZ_BODY_CX = 118f;
+    private static final float WIZ_BODY_CY = 130f;
+    private static final float WIZ_HP_BAR_DY = 42f;   // health bar di atas kepala (dari tengah badan)
+    // Orb: sel 64x64, pusat bola di (40,33). Ekor energi menghadap ke belakang -> diputar sesuai arah terbang.
+    private static final float WIZ_ORB_SCALE = 0.7f;
+    private static final float WIZ_ORB_CX = 40f;
+    private static final float WIZ_ORB_CY = 33f;
+    // per orb wizard: {sudut terbang (derajat), umur (detik)}
+    private final Map<Projectile, float[]> wizOrbState = new HashMap<Projectile, float[]>();
+
     // per proyektil: {sudut terbang (derajat), umur (detik)}
     private final Map<Projectile, float[]> slagProjState = new HashMap<Projectile, float[]>();
     // per ledakan: {x tengah, y tengah, umur (detik)}
@@ -235,6 +249,7 @@ public class Main extends ApplicationAdapter {
         activeWorldProjectiles.clear();
         slagProjState.clear();
         slagImpacts.clear();
+        wizOrbState.clear();
         activePlatforms.clear();
         activeCheckpoints.clear();
         activeWeaponStations.clear();
@@ -487,6 +502,19 @@ public class Main extends ApplicationAdapter {
                 st[1] += delta;
             }
 
+            // Orb Nature Wizard (proyektil FIREBALL musuh): simpan arah terbang buat rotasi sprite
+            if (proj.getType() == Projectile.Type.FIREBALL && proj.isHostile()) {
+                float[] ws = wizOrbState.get(proj);
+                if (ws == null) {
+                    ws = new float[] {0f, 0f};
+                    wizOrbState.put(proj, ws);
+                }
+                float mx = proj.getX() - oldProjX;
+                float my = proj.getY() - oldProjY;
+                if (mx != 0f || my != 0f) ws[0] = (float) Math.toDegrees(Math.atan2(my, mx));
+                ws[1] += delta;
+            }
+
             if (proj.isActive()) {
                 if (proj.isHostile()) {
                     if (proj.overlaps(player.getX(), player.getY(), player.getWidth(), player.getHeight())) {
@@ -509,6 +537,7 @@ public class Main extends ApplicationAdapter {
                         Math.max(proj.getY() + proj.getHeight() / 2f, groundY + 16f), 0f });
                     slagProjState.remove(proj);
                 }
+                wizOrbState.remove(proj);
                 activeWorldProjectiles.remove(i);
             }
         }
@@ -607,6 +636,9 @@ public class Main extends ApplicationAdapter {
             // Lava slag digambar pakai sprite (lihat bagian 2A-6)
             if (proj.getType() == Projectile.Type.MOLTEN_SLAG
                 && AssetManager.getInstance().getAnimation("slag_proj") != null) continue;
+            // Orb Nature Wizard digambar pakai sprite (lihat bagian 2A-7)
+            if (proj.getType() == Projectile.Type.FIREBALL && proj.isHostile()
+                && AssetManager.getInstance().getAnimation("wiz_orb") != null) continue;
             shapeRenderer.setColor(proj.getType().getColor());
             if (proj.getType() == Projectile.Type.GLACIAL_ORB || proj.getType() == Projectile.Type.FIREBALL) {
                 shapeRenderer.circle(proj.getX() + proj.getWidth() / 2f, proj.getY() + proj.getHeight() / 2f, proj.getWidth() / 2f);
@@ -635,7 +667,10 @@ public class Main extends ApplicationAdapter {
             boolean hasBulwarkSprite = enemy instanceof ShieldBulwark
                 && AssetManager.getInstance().getAnimation("bulwark_idle") != null;
 
-            if (!hasMonkSprite && !hasNinjaSprite && !hasHarpySprite && !hasLionSprite && !hasSlagSprite && !hasBulwarkSprite) {
+            boolean hasWizSprite = enemy instanceof Pyromancer
+                && AssetManager.getInstance().getAnimation("wiz_idle") != null;
+
+            if (!hasMonkSprite && !hasNinjaSprite && !hasHarpySprite && !hasLionSprite && !hasSlagSprite && !hasBulwarkSprite && !hasWizSprite) {
                 if (enemy.isFrozen()) {
                     shapeRenderer.setColor(Color.SKY);
                 } else if (enemy.isStunnedOrFrozen()) {
@@ -655,7 +690,8 @@ public class Main extends ApplicationAdapter {
             // Health bar (tetap muncul untuk semua musuh)
             float barW = enemy.getWidth();
             float hpPct = (float) enemy.getHp() / enemy.getMaxHp();
-            float barY = enemy.getY() + (hasSlagSprite ? SLAG_HP_BAR_Y : (hasBulwarkSprite ? BULWARK_HP_BAR_Y : enemy.getHeight() + 6));
+            float barY = enemy.getY() + (hasSlagSprite ? SLAG_HP_BAR_Y : (hasBulwarkSprite ? BULWARK_HP_BAR_Y
+                : (hasWizSprite ? enemy.getHeight() / 2f + WIZ_HP_BAR_DY : enemy.getHeight() + 6)));
             shapeRenderer.setColor(Color.BLACK);
             shapeRenderer.rect(enemy.getX(), barY, barW, 5);
             shapeRenderer.setColor(enemy instanceof TrainingDummy ? Color.GREEN : Color.RED);
@@ -1068,6 +1104,84 @@ public class Main extends ApplicationAdapter {
             batch.draw(bFrame, bAnchorX - bOriginX, bAnchorY - bOriginY, bOriginX, bOriginY, bDrawW, bDrawH,
                 bulwark.facesRight() ? 1f : -1f, 1f, 0f);
             batch.setColor(Color.WHITE);
+        }
+
+        // --- 2A-7. RENDER ENEMY SPRITES (Nature Wizard / Pyromancer) + ORB-nya ---
+        for (Enemy enemy : activeEnemies) {
+            if (!enemy.isAlive() || !(enemy instanceof Pyromancer)) continue;
+            if (AssetManager.getInstance().getAnimation("wiz_idle") == null) continue;
+
+            Pyromancer wiz = (Pyromancer) enemy;
+
+            boolean wCasting = wiz.isCasting() && AssetManager.getInstance().getAnimation("wiz_cast") != null;
+            String wKey = "wiz_idle";
+            if (wCasting) {
+                wKey = "wiz_cast";
+            } else if (wiz.isMoving() && AssetManager.getInstance().getAnimation("wiz_fly") != null) {
+                wKey = "wiz_fly";
+            }
+
+            String wPrevKey = enemyLastAnimMap.getOrDefault(enemy, "");
+            float wAnimTime = enemyAnimTimeMap.getOrDefault(enemy, 0f);
+            if (!wKey.equals(wPrevKey)) {
+                wAnimTime = 0f;
+                enemyLastAnimMap.put(enemy, wKey);
+            } else {
+                wAnimTime += delta;
+            }
+            enemyAnimTimeMap.put(enemy, wAnimTime);
+
+            Animation<TextureRegion> wAnim = AssetManager.getInstance().getAnimation(wKey);
+            TextureRegion wFrame;
+            if (wCasting) {
+                // Frame dari progres cast: orb membesar (0-3), lalu lepas tepat saat proyektil muncul (4-5)
+                int idx;
+                if (wiz.isCharging()) {
+                    idx = Math.min((int) (wiz.getChargeProgress() * 4f), 3);
+                } else {
+                    idx = wiz.getRecoverProgress() < 0.5f ? 4 : 5;
+                }
+                wFrame = wAnim.getKeyFrames()[idx];
+            } else {
+                wFrame = wAnim.getKeyFrame(wAnimTime, true);
+            }
+
+            if (enemy.isFrozen()) {
+                batch.setColor(Color.SKY);
+            } else if (enemy.isStunnedOrFrozen()) {
+                batch.setColor(Color.YELLOW);
+            } else {
+                batch.setColor(Color.WHITE);
+            }
+
+            float wDrawW = wFrame.getRegionWidth() * WIZ_SCALE;
+            float wDrawH = wFrame.getRegionHeight() * WIZ_SCALE;
+            // Tengah badan di sel -> ditempel ke tengah hitbox (y libGDX naik ke atas)
+            float wOriginX = WIZ_BODY_CX * WIZ_SCALE;
+            float wOriginY = (wFrame.getRegionHeight() - WIZ_BODY_CY) * WIZ_SCALE;
+            float wCenterX = enemy.getX() + enemy.getWidth() / 2f;
+            float wCenterY = enemy.getY() + enemy.getHeight() / 2f;
+            // Sprite asli menghadap kanan -> flip kalau menghadap kiri (dikunci selama cast)
+            batch.draw(wFrame, wCenterX - wOriginX, wCenterY - wOriginY, wOriginX, wOriginY, wDrawW, wDrawH,
+                wiz.facesRight() ? 1f : -1f, 1f, 0f);
+            batch.setColor(Color.WHITE);
+        }
+
+        Animation<TextureRegion> wizOrbAnim = AssetManager.getInstance().getAnimation("wiz_orb");
+        if (wizOrbAnim != null) {
+            for (Projectile proj : activeWorldProjectiles) {
+                if (proj.getType() != Projectile.Type.FIREBALL || !proj.isHostile()) continue;
+                float[] ws = wizOrbState.get(proj);
+                if (ws == null) continue;
+                TextureRegion f = wizOrbAnim.getKeyFrame(ws[1], true);
+                float w = f.getRegionWidth() * WIZ_ORB_SCALE;
+                float h = f.getRegionHeight() * WIZ_ORB_SCALE;
+                float ox = WIZ_ORB_CX * WIZ_ORB_SCALE;
+                float oy = (f.getRegionHeight() - WIZ_ORB_CY) * WIZ_ORB_SCALE;
+                float cx = proj.getX() + proj.getWidth() / 2f;
+                float cy = proj.getY() + proj.getHeight() / 2f;
+                batch.draw(f, cx - ox, cy - oy, ox, oy, w, h, 1f, 1f, ws[0]);
+            }
         }
 
         // --- 2A-6. RENDER PROYEKTIL LAVA & LEDAKANNYA ---
