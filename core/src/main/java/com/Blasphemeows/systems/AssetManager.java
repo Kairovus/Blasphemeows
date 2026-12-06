@@ -30,34 +30,70 @@ public class AssetManager {
 
     // ---------- Texture (Auto hapus background putih PNG & background hitam JPG) ----------
 
+    private static final int SOLID_ALPHA = 240; // di atas ini = pixel solid, bukan tepi
+
     public Texture loadTexture(String filename) {
         if (textureMap.containsKey(filename)) return textureMap.get(filename);
         if (Gdx.files != null && Gdx.files.internal(filename).exists()) {
             Pixmap raw = new Pixmap(Gdx.files.internal(filename));
             Pixmap clean = new Pixmap(raw.getWidth(), raw.getHeight(), Pixmap.Format.RGBA8888);
+            clean.setBlending(Pixmap.Blending.None); // salin pixel apa adanya, jangan di-blend
 
-            boolean isBlackBg = filename.toLowerCase().endsWith(".jpg") || filename.toLowerCase().endsWith(".jpeg");
+            String lower = filename.toLowerCase();
+            boolean isBlackBg = lower.endsWith(".jpg") || lower.endsWith(".jpeg");
+            int w = raw.getWidth(), h = raw.getHeight();
 
-            for (int y = 0; y < raw.getHeight(); y++) {
-                for (int x = 0; x < raw.getWidth(); x++) {
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
                     int pixel = raw.getPixel(x, y);
                     int r = (pixel >>> 24) & 0xff;
                     int g = (pixel >>> 16) & 0xff;
                     int b = (pixel >>> 8) & 0xff;
+                    int a = pixel & 0xff;
 
                     if (isBlackBg) {
-                        if (r < 24 && g < 24 && b < 24) {
-                            clean.drawPixel(x, y, 0x00000000);
-                        } else {
-                            clean.drawPixel(x, y, pixel);
-                        }
-                    } else {
-                        if (r > 240 && g > 240 && b > 240) {
-                            clean.drawPixel(x, y, 0x00000000);
-                        } else {
-                            clean.drawPixel(x, y, pixel);
+                        clean.drawPixel(x, y, (r < 24 && g < 24 && b < 24) ? 0 : pixel);
+                        continue;
+                    }
+
+                    if (a == 0) { clean.drawPixel(x, y, 0); continue; }
+
+                    // Alpha >= SOLID_ALPHA dianggap solid (sheet Meong alpha-nya 250-254, bukan 255)
+                    if (a >= SOLID_ALPHA) {
+                        // PNG lama tanpa alpha yang background-nya putih
+                        if (r > 240 && g > 240 && b > 240) { clean.drawPixel(x, y, 0); continue; }
+                        clean.drawPixel(x, y, pixel);
+                        continue;
+                    }
+
+                    // ---- Tepi semi-transparan: hilangkan fringe putih/abu terang ----
+                    if (a < 40) { clean.drawPixel(x, y, 0); continue; } // terlalu tipis, buang
+
+                    // Efek cyan (speed line dash) jangan diwarnai ulang, biar nggak jadi gelap
+                    if (b > r + 60 && g > r + 30) { clean.drawPixel(x, y, pixel); continue; }
+
+                    // Warnai ulang pakai rata-rata warna pixel opaque di sekitarnya (radius 2)
+                    int sr = 0, sg = 0, sb = 0, n = 0;
+                    for (int dy = -2; dy <= 2; dy++) {
+                        for (int dx = -2; dx <= 2; dx++) {
+                            int nx = x + dx, ny = y + dy;
+                            if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                            int p = raw.getPixel(nx, ny);
+                            if ((p & 0xff) >= SOLID_ALPHA) {
+                                sr += (p >>> 24) & 0xff;
+                                sg += (p >>> 16) & 0xff;
+                                sb += (p >>> 8) & 0xff;
+                                n++;
+                            }
                         }
                     }
+                    if (n > 0) {
+                        r = sr / n; g = sg / n; b = sb / n;
+                    } else {
+                        // Tepi tipis tanpa tetangga opaque (mis. gagang gada): gelapkan saja
+                        r = (int) (r * 0.45f); g = (int) (g * 0.45f); b = (int) (b * 0.45f);
+                    }
+                    clean.drawPixel(x, y, (r << 24) | (g << 16) | (b << 8) | a);
                 }
             }
             raw.dispose();
@@ -132,6 +168,26 @@ public class AssetManager {
                 for (int c = 0; c < cols; c++) {
                     frames[index++] = grid[r][c];
                 }
+            }
+            Animation<TextureRegion> anim = new Animation<>(frameDuration, frames);
+            anim.setPlayMode(playMode);
+            animationMap.put(key, anim);
+            frameMap.put(key, frames);
+            textureRegionMap.put(key, frames[0]);
+        }
+    }
+
+    /**
+     * Daftarkan animasi dari sheet yang frame-nya TIDAK sama lebar (dipakai apa adanya, tanpa diubah).
+     * rects[i] = {x, y, lebar, tinggi} dalam px sheet, dari kiri-atas.
+     */
+    public void registerRegionAnimation(String key, String filename, int[][] rects,
+                                        float frameDuration, Animation.PlayMode playMode) {
+        Texture tex = loadTexture(filename);
+        if (tex != null) {
+            TextureRegion[] frames = new TextureRegion[rects.length];
+            for (int i = 0; i < rects.length; i++) {
+                frames[i] = new TextureRegion(tex, rects[i][0], rects[i][1], rects[i][2], rects[i][3]);
             }
             Animation<TextureRegion> anim = new Animation<>(frameDuration, frames);
             anim.setPlayMode(playMode);
@@ -248,6 +304,15 @@ public class AssetManager {
         registerMultiRowAnimation("Meong_Idle",  "Si Meong/Meong_Idle.png",   2, 6, 0, 0, 0.12f, Animation.PlayMode.LOOP);
         registerMultiRowAnimation("Meong_Run",   "Si Meong/Meong_Run.png",    2, 6, 0, 0, 0.09f, Animation.PlayMode.LOOP);
         registerMultiRowAnimation("Meong_Dash",  "Si Meong/Meong_Dash.png",   1, 4, 0, 0, 0.055f, Animation.PlayMode.NORMAL);
+        // Monk Dash (efek cyan) -> dipakai setelah Forgotten Temple clear. Ukuran sel sama dengan Idle/Dash biasa.
+        // Sheet 1069x597 dipakai apa adanya; 5 frame beda lebar -> dipotong manual {x, y, w, h}.
+        registerRegionAnimation("Meong_MonkDash", "Si Meong/Meong_MonkDash.png", new int[][] {
+            {   0, 0, 188, 597 },
+            { 188, 0, 211, 597 },
+            { 399, 0, 233, 597 },
+            { 632, 0, 251, 597 },
+            { 883, 0, 186, 597 }
+        }, 0.055f, Animation.PlayMode.NORMAL);
         registerMultiRowAnimation("Meong_Light", "Si Meong/Meong_Attack.png", 5, 5, 0, 1, 0.04f, Animation.PlayMode.NORMAL);
         registerMultiRowAnimation("Meong_Heavy", "Si Meong/Meong_Attack.png", 5, 5, 2, 3, 0.06f, Animation.PlayMode.NORMAL);
 
@@ -318,10 +383,13 @@ public class AssetManager {
         registerGridRowAnimation("slag_impact", "Enemies/SlagHurler/SlagHurler_Impact.png",     1, 8, 0, 8, 0.06f, Animation.PlayMode.NORMAL);
 
         // ---- ENEMY: ShieldBulwark ----
-        registerAnimationFromSheet("bulwark_idle",     "sprites/shield_bulwark.png", 44, 56, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);
-        registerAnimationFromSheet("bulwark_guard",    "sprites/shield_bulwark.png", 44, 56, 1, 0, 2, 0.20f, Animation.PlayMode.LOOP);
-        registerAnimationFromSheet("bulwark_windup",   "sprites/shield_bulwark.png", 44, 56, 2, 0, 3, 0.20f, Animation.PlayMode.NORMAL);
-        registerAnimationFromSheet("bulwark_bash",     "sprites/shield_bulwark.png", 44, 56, 3, 0, 3, 0.08f, Animation.PlayMode.NORMAL);
+        // Rhino + perisai menara. Tiga sheet 4 kolom x 3 baris (12 frame), SEL SERAGAM 173x159 dengan titik
+        // kaki/badan yang sama di semua frame (jadi nggak goyang saat ganti animasi).
+        registerMultiRowAnimation("bulwark_idle",   "Enemies/ShieldBulwark/ShieldBulwark_Idle.png",   3, 4, 0, 2, 0.12f, Animation.PlayMode.LOOP);   // 12 frame, jaga diri (asap cerobong bergerak)
+        registerMultiRowAnimation("bulwark_walk",   "Enemies/ShieldBulwark/ShieldBulwark_Walk.png",   3, 4, 0, 2, 0.08f, Animation.PlayMode.LOOP);   // 12 frame, melangkah dengan perisai terangkat
+        // Attack: frame dipilih manual oleh Main mengikuti fase ShieldBulwark
+        //   0-4 WINDUP (perisai turun, pedang naik) | 5-7 BASH (tebasan api) | 8-11 RECOVERY (balik jaga)
+        registerMultiRowAnimation("bulwark_attack", "Enemies/ShieldBulwark/ShieldBulwark_Attack.png", 3, 4, 0, 2, 0.08f, Animation.PlayMode.NORMAL);
 
         // ---- ENEMY: Spire caster ----
         registerAnimationFromSheet("pyromancer_idle",   "sprites/pyromancer.png", 30, 48, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);

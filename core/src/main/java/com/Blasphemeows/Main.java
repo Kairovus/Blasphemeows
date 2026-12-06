@@ -124,6 +124,14 @@ public class Main extends ApplicationAdapter {
     private static final float SLAM_SCALE = 0.32f;
     // Titik kaki + tengah badan di dalam sel (px sheet, dari kiri-atas sel). Titik ini ditempel ke
     // tengah-bawah hitbox player, jadi kaki Meong selalu pas di lantai di semua frame.
+    // ---- Monk Dash (Meong_MonkDash.png, sheet asli 1069x597, 5 frame beda lebar) ----
+    // Skala 0.82 = kepala Meong sama besar dengan Idle (kepala di sheet ini ~41 px, Idle ~33 px).
+    // Skala X/Y mengikuti peregangan Idle (140/339 dan 140/306) supaya proporsinya sama.
+    private static final float MONK_DASH_K = 0.82f;
+    // Per frame: tengah kepala (x, dari kiri frame) dan garis kaki (y, dari atas frame), px sheet.
+    private static final float[] MONK_DASH_HEAD_X = { 144f, 179.5f, 194.5f, 213f, 135f };
+    private static final float[] MONK_DASH_FEET_Y = { 385f, 386f, 384f, 386f, 384f };
+
     private static final float SLAM_ANCHOR_X = 150f;
     private static final float SLAM_ANCHOR_Y = 249f;
 
@@ -147,6 +155,13 @@ public class Main extends ApplicationAdapter {
     private static final float SLAG_PROJ_SCALE = 0.9f;
     private static final float SLAG_PROJ_CX = 100f;
     private static final float SLAG_PROJ_CY = 30f;
+
+    // Shield Bulwark (rhino + perisai menara). Sel seragam 173x159 untuk idle/walk/attack.
+    // 0.7 = tinggi badan +-98 px. BODY_X/FEET_Y = titik tengah badan & garis kaki di dalam sel (px sprite asli).
+    private static final float BULWARK_SCALE = 0.7f;
+    private static final float BULWARK_BODY_X = 95f;
+    private static final float BULWARK_FEET_Y = 152f;
+    private static final float BULWARK_HP_BAR_Y = 104f; // health bar di atas cerobong asap
     // per proyektil: {sudut terbang (derajat), umur (detik)}
     private final Map<Projectile, float[]> slagProjState = new HashMap<Projectile, float[]>();
     // per ledakan: {x tengah, y tengah, umur (detik)}
@@ -617,7 +632,10 @@ public class Main extends ApplicationAdapter {
             boolean hasSlagSprite = enemy instanceof SlagHurler
                 && AssetManager.getInstance().getAnimation("slag_idle") != null;
 
-            if (!hasMonkSprite && !hasNinjaSprite && !hasHarpySprite && !hasLionSprite && !hasSlagSprite) {
+            boolean hasBulwarkSprite = enemy instanceof ShieldBulwark
+                && AssetManager.getInstance().getAnimation("bulwark_idle") != null;
+
+            if (!hasMonkSprite && !hasNinjaSprite && !hasHarpySprite && !hasLionSprite && !hasSlagSprite && !hasBulwarkSprite) {
                 if (enemy.isFrozen()) {
                     shapeRenderer.setColor(Color.SKY);
                 } else if (enemy.isStunnedOrFrozen()) {
@@ -637,7 +655,7 @@ public class Main extends ApplicationAdapter {
             // Health bar (tetap muncul untuk semua musuh)
             float barW = enemy.getWidth();
             float hpPct = (float) enemy.getHp() / enemy.getMaxHp();
-            float barY = enemy.getY() + (hasSlagSprite ? SLAG_HP_BAR_Y : enemy.getHeight() + 6);
+            float barY = enemy.getY() + (hasSlagSprite ? SLAG_HP_BAR_Y : (hasBulwarkSprite ? BULWARK_HP_BAR_Y : enemy.getHeight() + 6));
             shapeRenderer.setColor(Color.BLACK);
             shapeRenderer.rect(enemy.getX(), barY, barW, 5);
             shapeRenderer.setColor(enemy instanceof TrainingDummy ? Color.GREEN : Color.RED);
@@ -980,6 +998,78 @@ public class Main extends ApplicationAdapter {
             batch.setColor(Color.WHITE);
         }
 
+        // --- 2A-5B. RENDER ENEMY SPRITES (Shield Bulwark) ---
+        for (Enemy enemy : activeEnemies) {
+            if (!enemy.isAlive() || !(enemy instanceof ShieldBulwark)) continue;
+            if (AssetManager.getInstance().getAnimation("bulwark_idle") == null) continue;
+
+            ShieldBulwark bulwark = (ShieldBulwark) enemy;
+
+            boolean bHasAttackAnim = AssetManager.getInstance().getAnimation("bulwark_attack") != null;
+            boolean bAttacking = bHasAttackAnim
+                && (bulwark.isWindingUp() || bulwark.isBashing() || bulwark.isRecovering());
+            // Kena stun (stance pecah): pose perisai miring/terbuka dari sheet attack
+            boolean bStaggered = bHasAttackAnim && enemy.isStunnedOrFrozen() && !enemy.isFrozen();
+
+            String bKey = "bulwark_idle";
+            if (bAttacking || bStaggered) {
+                bKey = "bulwark_attack";
+            } else if (bulwark.isMoving() && AssetManager.getInstance().getAnimation("bulwark_walk") != null) {
+                bKey = "bulwark_walk";
+            }
+
+            String bPrevKey = enemyLastAnimMap.getOrDefault(enemy, "");
+            float bAnimTime = enemyAnimTimeMap.getOrDefault(enemy, 0f);
+            if (!bKey.equals(bPrevKey)) {
+                bAnimTime = 0f;
+                enemyLastAnimMap.put(enemy, bKey);
+            } else {
+                bAnimTime += delta;
+            }
+            enemyAnimTimeMap.put(enemy, bAnimTime);
+
+            Animation<TextureRegion> bAnim = AssetManager.getInstance().getAnimation(bKey);
+            TextureRegion bFrame;
+            if (bAttacking || bStaggered) {
+                // Frame diambil dari progres fase, jadi tebasan api pas dengan momen damage
+                int idx;
+                if (bStaggered) {
+                    idx = 3;                                   // perisai miring, terbuka lebar
+                } else if (bulwark.isWindingUp()) {
+                    float p = bulwark.getWindupProgress();     // perisai turun, pedang naik
+                    idx = p < 0.15f ? 0 : (p < 0.30f ? 1 : (p < 0.50f ? 2 : (p < 0.75f ? 3 : 4)));
+                } else if (bulwark.isBashing()) {
+                    float p = bulwark.getBashProgress();       // tebasan api + hantaman tanah
+                    idx = p < 0.34f ? 5 : (p < 0.67f ? 6 : 7);
+                } else {
+                    float p = bulwark.getRecoverProgress();    // balik ke posisi jaga
+                    idx = p < 0.25f ? 8 : (p < 0.50f ? 9 : (p < 0.75f ? 10 : 11));
+                }
+                bFrame = bAnim.getKeyFrames()[idx];
+            } else {
+                bFrame = bAnim.getKeyFrame(bAnimTime, true);
+            }
+
+            if (enemy.isFrozen()) {
+                batch.setColor(Color.SKY);
+            } else if (enemy.isStunnedOrFrozen()) {
+                batch.setColor(Color.YELLOW);
+            } else {
+                batch.setColor(Color.WHITE);
+            }
+
+            float bDrawW = bFrame.getRegionWidth() * BULWARK_SCALE;
+            float bDrawH = bFrame.getRegionHeight() * BULWARK_SCALE;
+            float bOriginX = BULWARK_BODY_X * BULWARK_SCALE;
+            float bOriginY = (bFrame.getRegionHeight() - BULWARK_FEET_Y) * BULWARK_SCALE;
+            float bAnchorX = enemy.getX() + enemy.getWidth() / 2f;
+            float bAnchorY = enemy.getY();
+            // Sprite asli menghadap kanan (perisai di kanan) -> flip kalau player ada di kiri
+            batch.draw(bFrame, bAnchorX - bOriginX, bAnchorY - bOriginY, bOriginX, bOriginY, bDrawW, bDrawH,
+                bulwark.facesRight() ? 1f : -1f, 1f, 0f);
+            batch.setColor(Color.WHITE);
+        }
+
         // --- 2A-6. RENDER PROYEKTIL LAVA & LEDAKANNYA ---
         Animation<TextureRegion> slagProjAnim = AssetManager.getInstance().getAnimation("slag_proj");
         if (slagProjAnim != null) {
@@ -1041,7 +1131,10 @@ public class Main extends ApplicationAdapter {
             animKey = baseAttackKey + "#" + seq;
 
         } else if (state instanceof DashState) {
-            animKey = "Meong_Dash";
+            // Dash biasa = Meong_Dash. Setelah Forgotten Temple clear (Monk Dash ter-unlock) = Meong_MonkDash (efek cyan).
+            boolean monkDashUnlocked = GameManager.getInstance().isRegionCompleted(GameManager.Region.FORGOTTEN_TEMPLE)
+                && AssetManager.getInstance().getAnimation("Meong_MonkDash") != null;
+            animKey = monkDashUnlocked ? "Meong_MonkDash" : "Meong_Dash";
         } else if (state instanceof SeismicSlamState
             && AssetManager.getInstance().getAnimation("Meong_Slam") != null) {
             animKey = "Meong_Slam";
@@ -1113,20 +1206,21 @@ public class Main extends ApplicationAdapter {
                 drawH = 140f;
                 xOffset = player.isFacingRight() ? 14f : -14f;
                 drawY = player.getY() - 36f;
-            } else if (lookupKey.equals("Meong_Dash")) {
-                // Dash (1x4): pakai aspectRatio asli agar tidak melar & skala 205f agar sejajar kotak hijau
-                float aspectRatio = (float) frame.getRegionWidth() / (float) frame.getRegionHeight();
-                drawH = 205f;
-                drawW = drawH * aspectRatio;
-                xOffset = player.isFacingRight() ? 2f : -2f;
-                drawY = player.getY() - 78f;
-            } else if (lookupKey.equals("Meong_Run")) {
-                // Run: kaki sejajar garis hijau
-                drawW = 140f;
-                drawH = 140f;
-                xOffset = player.isFacingRight() ? 14f : -14f;
-                drawY = player.getY() - 20f;
+            } else if (lookupKey.equals("Meong_MonkDash")) {
+                // Sheet Monk Dash dipakai apa adanya -> tiap frame di-anchor: kepala di posisi kepala Idle, kaki di lantai.
+                int fi = Math.min(currentAnim.getKeyFrameIndex(playerAnimTime), MONK_DASH_HEAD_X.length - 1);
+                float sx = (140f / 339f) * MONK_DASH_K;
+                float sy = (140f / 306f) * MONK_DASH_K;
+                drawW = frame.getRegionWidth() * sx;
+                drawH = frame.getRegionHeight() * sy;
+                float headFromCenter = MONK_DASH_HEAD_X[fi] * sx - drawW / 2f; // kepala relatif tengah sprite (hadap kanan)
+                float xOff = -1.1f - headFromCenter;                           // -1.1 = posisi kepala Idle relatif tengah player
+                xOffset = player.isFacingRight() ? xOff : -xOff;
+                drawY = player.getY() - 1f - (frame.getRegionHeight() - MONK_DASH_FEET_Y[fi]) * sy;
             } else {
+                // Meong_Idle / Meong_Run / Meong_Dash: sheet Run & Dash sudah dinormalisasi
+                // (sel 339x306, kaki di y=247, tengah kepala di x=133, ukuran badan = Idle),
+                // jadi ketiganya digambar dengan parameter yang SAMA -> ukuran selalu konsisten.
                 // Meong_Idle: kaki menapak pas di garis hijau
                 drawW = 140f;
                 drawH = 140f;
