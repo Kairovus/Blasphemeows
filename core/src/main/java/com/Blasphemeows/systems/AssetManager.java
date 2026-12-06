@@ -264,9 +264,9 @@ public class AssetManager {
         };
     }
 
-    public void registerLompatAnimations() {
-        Texture texMauLompat = loadFirstExisting("Si Meong/Meong_MauLompat.png");
-        Texture texLompat = loadFirstExisting("Si Meong/Meong_Lompat.png");
+    private void registerLompatPair(String prefix, String mauPath, String lompatPath) {
+        Texture texMauLompat = loadFirstExisting(mauPath);
+        Texture texLompat = loadFirstExisting(lompatPath);
 
         if (texMauLompat != null) {
             TextureRegion[] allFrames = extract5FrameLompatSheet(texMauLompat);
@@ -275,9 +275,9 @@ public class AssetManager {
             };
             Animation<TextureRegion> anim = new Animation<>(0.055f, activeFrames);
             anim.setPlayMode(Animation.PlayMode.NORMAL);
-            animationMap.put("Meong_MauLompat", anim);
-            frameMap.put("Meong_MauLompat", activeFrames);
-        } else {
+            animationMap.put(prefix + "MauLompat", anim);
+            frameMap.put(prefix + "MauLompat", activeFrames);
+        } else if ("Meong_".equals(prefix)) {
             Gdx.app.error("AssetManager", "File Meong_MauLompat tidak ditemukan di folder assets/Si Meong/!");
         }
 
@@ -285,11 +285,17 @@ public class AssetManager {
             TextureRegion[] frames = extract5FrameLompatSheet(texLompat);
             Animation<TextureRegion> anim = new Animation<>(0.08f, frames);
             anim.setPlayMode(Animation.PlayMode.NORMAL);
-            animationMap.put("Meong_Lompat", anim);
-            frameMap.put("Meong_Lompat", frames);
-        } else {
+            animationMap.put(prefix + "Lompat", anim);
+            frameMap.put(prefix + "Lompat", frames);
+        } else if ("Meong_".equals(prefix)) {
             Gdx.app.error("AssetManager", "File Meong_Lompat tidak ditemukan di folder assets/Si Meong/!");
         }
+    }
+
+    public void registerLompatAnimations() {
+        registerLompatPair("Meong_",    "Si Meong/Meong_MauLompat.png",               "Si Meong/Meong_Lompat.png");
+        registerLompatPair("Meong_GS_", "Si Meong/Greatsword/Meong_GS_MauLompat.png", "Si Meong/Greatsword/Meong_GS_Lompat.png");
+        registerLompatPair("Meong_SP_", "Si Meong/Spear/Meong_SP_MauLompat.png",      "Si Meong/Spear/Meong_SP_Lompat.png");
     }
 
     public TextureRegion getTextureRegion(String key) { return textureRegionMap.get(key); }
@@ -339,6 +345,19 @@ public class AssetManager {
         registerMultiRowAnimation("Meong_Slam",  "Si Meong/Meong_SeismicSlam.png", 2, 4, 0, 1, 0.08f, Animation.PlayMode.NORMAL);
         registerMultiRowAnimation("Meong_Light", "Si Meong/Meong_Attack.png", 5, 5, 0, 1, 0.04f, Animation.PlayMode.NORMAL);
         registerMultiRowAnimation("Meong_Heavy", "Si Meong/Meong_Attack.png", 5, 5, 2, 3, 0.06f, Animation.PlayMode.NORMAL);
+
+        // ---- PLAYER WEAPON VARIANTS: Colossal Greatsword & Silver Spear ----
+        registerMultiRowAnimation("Meong_GS_Idle",  "Si Meong/Greatsword/Meong_GS_Idle.png",   2, 6, 0, 0, 0.13f,  Animation.PlayMode.LOOP);
+        registerMultiRowAnimation("Meong_GS_Run",   "Si Meong/Greatsword/Meong_GS_Run.png",    2, 6, 0, 0, 0.095f, Animation.PlayMode.LOOP);
+        registerMultiRowAnimation("Meong_GS_Dash",  "Si Meong/Greatsword/Meong_GS_Dash.png",   1, 4, 0, 0, 0.055f, Animation.PlayMode.NORMAL);
+        registerMultiRowAnimation("Meong_GS_Light", "Si Meong/Greatsword/Meong_GS_Attack.png", 5, 5, 0, 1, 0.055f, Animation.PlayMode.NORMAL);
+        registerMultiRowAnimation("Meong_GS_Heavy", "Si Meong/Greatsword/Meong_GS_Attack.png", 5, 5, 2, 3, 0.075f, Animation.PlayMode.NORMAL);
+
+        registerMultiRowAnimation("Meong_SP_Idle",  "Si Meong/Spear/Meong_SP_Idle.png",   2, 6, 0, 0, 0.12f,  Animation.PlayMode.LOOP);
+        registerMultiRowAnimation("Meong_SP_Run",   "Si Meong/Spear/Meong_SP_Run.png",    2, 6, 0, 0, 0.085f, Animation.PlayMode.LOOP);
+        registerMultiRowAnimation("Meong_SP_Dash",  "Si Meong/Spear/Meong_SP_Dash.png",   1, 4, 0, 0, 0.050f, Animation.PlayMode.NORMAL);
+        registerMultiRowAnimation("Meong_SP_Light", "Si Meong/Spear/Meong_SP_Attack.png", 5, 5, 0, 1, 0.036f, Animation.PlayMode.NORMAL);
+        registerMultiRowAnimation("Meong_SP_Heavy", "Si Meong/Spear/Meong_SP_Attack.png", 5, 5, 2, 3, 0.058f, Animation.PlayMode.NORMAL);
 
         // ---- COMBO LLL (Grid 3x6) ----
         registerGridRowAnimation("Meong_LLL_1", "Si Meong/Meong_Combo_LLL.png", 3, 6, 0, 4, 0.045f, Animation.PlayMode.NORMAL);
@@ -487,9 +506,20 @@ public class AssetManager {
         // Orb terbang (sel 64x64, pusat bola di 40,33, ekor energi ke kiri -> diputar sesuai arah terbang)
         registerGridRowAnimation("wiz_orb",  "Enemies/NatureWizard/NatureWizard_Orb.png",  1, 6, 0, 6, 0.07f, Animation.PlayMode.LOOP);
 
-        // ---- ENEMY: RootWeaver ----
-        registerAnimationFromSheet("rootweaver_idle",    "sprites/root_weaver.png", 34, 54, 0, 0, 4, 0.15f, Animation.PlayMode.LOOP);
-        registerAnimationFromSheet("rootweaver_channel", "sprites/root_weaver.png", 34, 54, 1, 0, 4, 0.12f, Animation.PlayMode.NORMAL);
+        // ---- ENEMY: SporeSummoner (Overgrown Spire, 4 frame snappy, sel 192x192, kaki y=180) ----
+        registerGridRowAnimation("spore_idle",   "Enemies/SporeSummoner/SporeSummoner_Idle.png",   1, 4, 0, 4, 0.22f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("spore_walk",   "Enemies/SporeSummoner/SporeSummoner_Walk.png",   1, 4, 0, 4, 0.18f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("spore_summon", "Enemies/SporeSummoner/SporeSummoner_Summon.png", 1, 4, 0, 4, 0.20f, Animation.PlayMode.NORMAL);
+
+        // ---- ENEMY: SporeMinion (Overgrown Spire, 4 frame snappy, sel 64x64, kaki y=53) ----
+        registerGridRowAnimation("minion_idle",   "Enemies/SporeMinion/SporeMinion_Idle.png",   1, 4, 0, 4, 0.20f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("minion_walk",   "Enemies/SporeMinion/SporeMinion_Walk.png",   1, 4, 0, 4, 0.13f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("minion_attack", "Enemies/SporeMinion/SporeMinion_Attack.png", 1, 4, 0, 4, 0.08f, Animation.PlayMode.NORMAL);
+
+        // ---- ENEMY: RootWeaver (Overgrown Spire, 4 frame snappy, sel 192x192, kaki y=166) ----
+        registerGridRowAnimation("rootweaver_idle",    "Enemies/RootWeaver/RootWeaver_Idle.png", 1, 4, 0, 4, 0.22f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("rootweaver_walk",    "Enemies/RootWeaver/RootWeaver_Walk.png", 1, 4, 0, 4, 0.17f, Animation.PlayMode.LOOP);
+        registerGridRowAnimation("rootweaver_channel", "Enemies/RootWeaver/RootWeaver_Cast.png", 1, 4, 0, 4, 0.20f, Animation.PlayMode.NORMAL);
 
         // ---- BOSS: Crooked Saint (64x64) ----
         registerAnimationFromSheet("boss_idle",    "sprites/boss_crooked_saint.png", 64, 64, 0, 0, 4, 0.18f, Animation.PlayMode.LOOP);

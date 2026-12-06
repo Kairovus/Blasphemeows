@@ -324,15 +324,26 @@ public class ArenaMapManager implements Disposable {
 
             if ("checkpoint".equalsIgnoreCase(objectType)) {
                 String id = name.isEmpty() ? region.name().toLowerCase() + "_checkpoint" : name;
+                String label = props.get("label", String.class);
+                if (label == null || label.trim().isEmpty()) {
+                    label = region.getDisplayName() + " Sanctuary";
+                }
                 Checkpoint cp = new Checkpoint(
                         id,
-                        region.getDisplayName() + " Sanctuary",
+                        label,
                         region,
                         bounds.x,
                         bounds.y,
                         bounds.width,
                         bounds.height);
-                cp.setRespawnPosition(checkpointSpawnX, checkpointSpawnY);
+                // First/entrance checkpoint uses Check_Spawn if nearby; additional checkpoints respawn right at themselves
+                boolean nearDefaultSpawn = Math.abs(bounds.x - checkpointSpawnX) <= 96f
+                        && Math.abs(bounds.y - checkpointSpawnY) <= 96f;
+                if (nearDefaultSpawn) {
+                    cp.setRespawnPosition(checkpointSpawnX, checkpointSpawnY);
+                } else {
+                    cp.setRespawnPosition(bounds.x + bounds.width * 0.5f - 16f, bounds.y);
+                }
                 checkpoints.add(cp);
             } else if ("portal".equalsIgnoreCase(objectType)) {
                 String destName = props.get("destination", String.class);
@@ -455,7 +466,9 @@ public class ArenaMapManager implements Disposable {
         if (enemy == null) {
             return;
         }
-        if (enemy instanceof DivingHarpy) {
+        if (enemy instanceof DivingHarpy
+                || enemy instanceof com.Blasphemeows.enemy.Pyromancer
+                || enemy instanceof com.Blasphemeows.enemy.boss.BossEnemy) {
             clampEnemyToMap(enemy);
             if (enemy.getY() < groundY) {
                 enemy.setY(groundY);
@@ -470,11 +483,12 @@ public class ArenaMapManager implements Disposable {
             }
         }
 
-        // Find highest walkable surface under the enemy's feet (allowing smooth slope climbing)
+        // Find highest walkable surface under the enemy's feet (allowing smooth slope climbing on solids, top-only on one-way)
         float maxStepUpY = prevY + 26f;
         float bestSurfaceY = Float.NaN;
         for (PolygonCollider collider : colliders) {
-            float surfaceY = collider.findWalkableSurfaceY(enemy.getX(), enemy.getWidth(), maxStepUpY);
+            float allowedY = collider.isOneWay() ? (prevY + 4f) : maxStepUpY;
+            float surfaceY = collider.findWalkableSurfaceY(enemy.getX(), enemy.getWidth(), allowedY);
             if (!Float.isNaN(surfaceY) && (Float.isNaN(bestSurfaceY) || surfaceY > bestSurfaceY)) {
                 bestSurfaceY = surfaceY;
             }
@@ -483,13 +497,31 @@ public class ArenaMapManager implements Disposable {
         if (!Float.isNaN(bestSurfaceY)) {
             if (enemy.getY() <= bestSurfaceY + 18f && prevY >= bestSurfaceY - 26f) {
                 enemy.setY(bestSurfaceY);
+                enemy.setVelocityY(0f);
+                enemy.setGroundY(bestSurfaceY);
             } else {
-                float fallenY = enemy.getY() - 360f * delta;
-                enemy.setY(Math.max(bestSurfaceY, fallenY));
+                float vy = Math.max(-700f, enemy.getVelocityY() - 1200f * delta);
+                float fallenY = enemy.getY() + vy * delta;
+                if (fallenY <= bestSurfaceY) {
+                    enemy.setY(bestSurfaceY);
+                    enemy.setVelocityY(0f);
+                    enemy.setGroundY(bestSurfaceY);
+                } else {
+                    enemy.setY(fallenY);
+                    enemy.setVelocityY(vy);
+                }
             }
         } else {
-            float fallenY = enemy.getY() - 360f * delta;
-            enemy.setY(Math.max(groundY, fallenY));
+            float vy = Math.max(-700f, enemy.getVelocityY() - 1200f * delta);
+            float fallenY = enemy.getY() + vy * delta;
+            if (fallenY <= groundY) {
+                enemy.setY(groundY);
+                enemy.setVelocityY(0f);
+                enemy.setGroundY(groundY);
+            } else {
+                enemy.setY(fallenY);
+                enemy.setVelocityY(vy);
+            }
         }
 
         clampEnemyToMap(enemy);
@@ -505,10 +537,10 @@ public class ArenaMapManager implements Disposable {
         return Math.max(minX + halfW, Math.min(maxX - halfW, desiredX));
     }
 
-    /** Clamps camera Y cleanly for tall multi-level arenas while preserving classic framing for 576px arenas. */
+    /** Clamps camera Y strictly inside [0, mapHeight] so edges never show black void outside the map. */
     public float clampCameraY(float desiredY, float viewportHeight) {
         if (mapHeight <= viewportHeight) {
-            return Math.max(groundY + viewportHeight * 0.195f, desiredY);
+            return mapHeight * 0.5f;
         }
         float halfH = viewportHeight * 0.5f;
         return Math.max(halfH, Math.min(mapHeight - halfH, desiredY));

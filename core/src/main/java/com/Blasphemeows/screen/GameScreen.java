@@ -13,7 +13,10 @@ import com.Blasphemeows.core.SaveManager;
 import com.Blasphemeows.enemy.DivingHarpy;
 import com.Blasphemeows.enemy.ForgeBrute;
 import com.Blasphemeows.enemy.Pyromancer;
+import com.Blasphemeows.enemy.RootWeaver;
 import com.Blasphemeows.enemy.SlagHurler;
+import com.Blasphemeows.enemy.SporeMinion;
+import com.Blasphemeows.enemy.SporeSummoner;
 import com.Blasphemeows.enemy.boss.BossEnemy;
 import com.Blasphemeows.enemy.boss.FallenAbbotBoss;
 import com.Blasphemeows.enemy.boss.RootwardenBoss;
@@ -62,7 +65,6 @@ import com.Blasphemeows.ui.MenuTheme;
 import com.Blasphemeows.ui.NotificationPopup;
 import com.Blasphemeows.world.ArenaMapManager;
 import com.Blasphemeows.world.HubMapManager;
-import com.Blasphemeows.world.ParallaxBackground;
 import com.Blasphemeows.world.Platform;
 import com.Blasphemeows.world.RegionPortal;
 import com.Blasphemeows.world.Terrain;
@@ -124,8 +126,21 @@ public class GameScreen extends ScreenAdapter {
     private final HubMapManager hubMapManager;
     private final Map<GameManager.Region, ArenaMapManager> arenaMaps = new EnumMap<GameManager.Region, ArenaMapManager>(
             GameManager.Region.class);
-    private final Map<GameManager.Region, ParallaxBackground> regionBackgrounds = new EnumMap<GameManager.Region, ParallaxBackground>(
+    private final Map<GameManager.Region, Texture> regionBackgrounds = new EnumMap<GameManager.Region, Texture>(
             GameManager.Region.class);
+    private final Map<GameManager.Region, Texture> portalTextures = new EnumMap<GameManager.Region, Texture>(
+            GameManager.Region.class);
+    private Texture lockedPortalTexture;
+    private Texture checkpointUnlitTexture;
+    private Texture checkpointLitTexture;
+    private Texture upgradeAltarTexture;
+    private Texture weaponRackSwordTexture;
+    private Texture weaponRackGreatswordTexture;
+    private Texture weaponRackSpearTexture;
+    private Texture trainingDummyPassiveTexture;
+    private Texture trainingDummyAggressiveTexture;
+    private final Map<String, Texture> hubDecorTextures = new HashMap<String, Texture>();
+    private float portalAnimTime = 0f;
     private ArenaMapManager activeArenaMap;
     private final NotificationPopup notificationPopup;
     private final Stage pauseStage;
@@ -231,6 +246,21 @@ public class GameScreen extends ScreenAdapter {
     private static final float WIZ_BODY_CX = 118f;
     private static final float WIZ_BODY_CY = 130f;
     private static final float WIZ_HP_BAR_DY = 42f;
+    // Spore Summoner (Overgrown Spire): sel 192x192, 4 frame snappy, badan kolom 94, kaki baris 180
+    private static final float SPORE_SCALE = 0.56f;
+    private static final float SPORE_BODY_X = 94f;
+    private static final float SPORE_FEET_Y = 180f;
+    private static final float SPORE_HP_BAR_Y = 92f;
+    // Spore Minion (Overgrown Spire): sel 64x64, 4 frame snappy, badan kolom 32, kaki baris 53
+    private static final float MINION_SCALE = 0.72f;
+    private static final float MINION_BODY_X = 32f;
+    private static final float MINION_FEET_Y = 53f;
+    private static final float MINION_HP_BAR_Y = 30f;
+    // Root Weaver (Overgrown Spire): sel 192x192, 4 frame snappy, badan kolom 86, kaki baris 166
+    private static final float WEAVER_SCALE = 0.56f;
+    private static final float WEAVER_BODY_X = 86f;
+    private static final float WEAVER_FEET_Y = 166f;
+    private static final float WEAVER_HP_BAR_Y = 82f;
     // Monk Dash (Meong_MonkDash.png, sheet 1069x597, 5 frame beda lebar)
     private static final float MONK_DASH_K = 0.82f;
     private static final float[] MONK_DASH_HEAD_X = { 144f, 179.5f, 194.5f, 213f, 135f };
@@ -376,6 +406,8 @@ public class GameScreen extends ScreenAdapter {
         this.hubMapManager = new HubMapManager(batch);
         initArenaMaps();
         initRegionBackgrounds();
+        initPortalTextures();
+        initHubPropTextures();
         this.pauseStage = buildPauseStage();
         this.checkpointStage = new Stage(new ScreenViewport(), batch);
         this.upgradeStage = buildUpgradeStage();
@@ -481,30 +513,247 @@ public class GameScreen extends ScreenAdapter {
     }
 
     private void initRegionBackgrounds() {
-        registerRegionBackground(GameManager.Region.FORGOTTEN_TEMPLE, "forgotten_temple", 0.104f);
-        registerRegionBackground(GameManager.Region.ASHEN_FOUNDRY, "ashen_foundry", 0.104f);
-        registerRegionBackground(GameManager.Region.OVERGROWN_SPIRE, "overgrown_spire", 0.104f);
-        registerRegionBackground(GameManager.Region.HOLLOW_ALTARS, "hollow_altars", 0.104f);
+        loadStaticRegionBackground(GameManager.Region.TUTORIAL_HUB, "main_hub");
+        loadStaticRegionBackground(GameManager.Region.FORGOTTEN_TEMPLE, "forgotten_temple");
+        loadStaticRegionBackground(GameManager.Region.ASHEN_FOUNDRY, "ashen_foundry");
+        loadStaticRegionBackground(GameManager.Region.OVERGROWN_SPIRE, "overgrown_spire");
+        loadStaticRegionBackground(GameManager.Region.HOLLOW_ALTARS, "hollow_altars");
     }
 
-    private void registerRegionBackground(GameManager.Region region, String folder, float groundLineFraction) {
-        String l1 = "backgrounds/" + folder + "/layer1_background.png";
-        String l2 = "backgrounds/" + folder + "/layer2_midground.png";
-        String l3 = "backgrounds/" + folder + "/layer3_frontground.png";
-        ParallaxBackground bg = new ParallaxBackground(groundLineFraction, 540f);
-        if (Gdx.files != null
-                && Gdx.files.internal(l1).exists()
-                && Gdx.files.internal(l2).exists()
-                && Gdx.files.internal(l3).exists()) {
-            bg.addLayer(l1, 0.15f, 0.20f, -408f, true)
-                    .addLayer(l2, 0.45f, 0.60f, -264f, false)
-                    .addLayer(l3, 1.00f, 1.00f, 0f, false);
+    private void initPortalTextures() {
+        if (Gdx.files == null) {
+            return;
+        }
+        loadPortalTexture(GameManager.Region.TUTORIAL_HUB, "props/portal_hub.png");
+        loadPortalTexture(GameManager.Region.FORGOTTEN_TEMPLE, "props/portal_forgotten_temple.png");
+        loadPortalTexture(GameManager.Region.ASHEN_FOUNDRY, "props/portal_ashen_foundry.png");
+        loadPortalTexture(GameManager.Region.OVERGROWN_SPIRE, "props/portal_overgrown_spire.png");
+        loadPortalTexture(GameManager.Region.HOLLOW_ALTARS, "props/portal_hollow_altars.png");
+        if (Gdx.files.internal("props/portal_locked.png").exists()) {
+            lockedPortalTexture = new Texture(Gdx.files.internal("props/portal_locked.png"));
+            lockedPortalTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        }
+    }
+
+    private void loadPortalTexture(GameManager.Region region, String path) {
+        if (Gdx.files.internal(path).exists()) {
+            Texture tex = new Texture(Gdx.files.internal(path));
+            tex.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+            portalTextures.put(region, tex);
+        }
+    }
+
+    private Texture getPortalTexture(RegionPortal portal) {
+        if (portal.isLocked() && lockedPortalTexture != null) {
+            return lockedPortalTexture;
+        }
+        return portalTextures.get(portal.getDestination());
+    }
+
+    private Texture loadNearestPropTexture(String path) {
+        if (Gdx.files != null && Gdx.files.internal(path).exists()) {
+            Texture tex = new Texture(Gdx.files.internal(path));
+            tex.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+            return tex;
+        }
+        return null;
+    }
+
+    private void initHubPropTextures() {
+        if (Gdx.files == null) {
+            return;
+        }
+        checkpointUnlitTexture = loadNearestPropTexture("props/checkpoint_unlit.png");
+        checkpointLitTexture = loadNearestPropTexture("props/checkpoint_lit.png");
+        upgradeAltarTexture = loadNearestPropTexture("props/upgrade_altar.png");
+        weaponRackSwordTexture = loadNearestPropTexture("props/weapon_rack_sword.png");
+        weaponRackGreatswordTexture = loadNearestPropTexture("props/weapon_rack_greatsword.png");
+        weaponRackSpearTexture = loadNearestPropTexture("props/weapon_rack_spear.png");
+        trainingDummyPassiveTexture = loadNearestPropTexture("props/training_dummy_passive.png");
+        trainingDummyAggressiveTexture = loadNearestPropTexture("props/training_dummy_aggressive.png");
+
+        String[] decorKeys = {
+            "hub_lamp_post", "hub_candle_cluster", "hub_crates_barrel", "hub_mossy_urn",
+            "hub_stone_bench", "hub_tattered_banner", "hub_signpost", "hub_lectern",
+            "hub_glowing_mushrooms", "hub_brazier"
+        };
+        for (String key : decorKeys) {
+            Texture tex = loadNearestPropTexture("props/" + key + ".png");
+            if (tex != null) {
+                hubDecorTextures.put(key, tex);
+            }
+        }
+    }
+
+    private Texture getWeaponRackTexture(WeaponStation ws) {
+        if (ws == null || ws.getWeaponStrategy() == null) {
+            return null;
+        }
+        String name = ws.getWeaponStrategy().getWeaponName().toLowerCase();
+        if (name.contains("great")) {
+            return weaponRackGreatswordTexture;
+        }
+        if (name.contains("spear")) {
+            return weaponRackSpearTexture;
+        }
+        return weaponRackSwordTexture;
+    }
+
+    /** Curated Main Hub decorative prop placements: {key, x, y, warmGlowFlag ("1" = subtle fire/candle flicker)}. */
+    private static final String[][] HUB_DECOR_PLACEMENTS = {
+        // Western courtyard (y = 304)
+        { "hub_glowing_mushrooms", "86",  "304", "0" },
+        { "hub_stone_bench",       "140", "304", "0" },
+        { "hub_lamp_post",         "206", "304", "1" },
+        { "hub_mossy_urn",         "244", "304", "0" },
+        { "hub_crates_barrel",     "336", "304", "0" },
+        { "hub_tattered_banner",   "392", "304", "0" },
+        // Sanctuary Dais ground floor (y = 320)
+        { "hub_lectern",           "452", "320", "1" },
+        { "hub_candle_cluster",    "584", "320", "1" },
+        { "hub_candle_cluster",    "696", "320", "1" },
+        { "hub_brazier",           "844", "320", "1" },
+        // Waterfall bridge approach (y = 304)
+        { "hub_tattered_banner",   "894", "304", "0" },
+        { "hub_signpost",          "930", "304", "0" },
+        { "hub_glowing_mushrooms", "1078","304", "0" },
+        { "hub_lamp_post",         "1112","304", "1" },
+        // 2nd Floor Training Deck (y = 480)
+        { "hub_crates_barrel",     "516", "480", "0" },
+        { "hub_candle_cluster",    "574", "480", "1" },
+        { "hub_brazier",           "784", "480", "1" },
+        // Pavilion Roof (y = 592)
+        { "hub_tattered_banner",   "442", "592", "0" },
+        { "hub_lamp_post",         "522", "592", "1" },
+        { "hub_candle_cluster",    "734", "592", "1" },
+        // Lower Cave path to Ashen Foundry (y = 48)
+        { "hub_glowing_mushrooms", "1274","48",  "0" },
+        { "hub_mossy_urn",         "1316","48",  "0" },
+        { "hub_brazier",           "1368","48",  "1" },
+        { "hub_crates_barrel",     "1422","48",  "0" },
+        { "hub_brazier",           "1480","48",  "1" }
+    };
+
+    private void renderHubAndStationProps(GameManager.Region cur) {
+        batch.setProjectionMatrix(worldCamera.combined);
+        batch.begin();
+        float pulse = 0.90f + 0.10f * (float) Math.sin(portalAnimTime * 3.5f);
+        float fireFlicker = 0.94f + 0.06f * (float) Math.sin(portalAnimTime * 7.5f);
+
+        // 1. Main Hub small decorative props ("perintilan kecil") behind interactables & entities
+        if (cur == GameManager.Region.TUTORIAL_HUB && !hubDecorTextures.isEmpty()) {
+            for (int i = 0; i < HUB_DECOR_PLACEMENTS.length; i++) {
+                String[] spec = HUB_DECOR_PLACEMENTS[i];
+                Texture tex = hubDecorTextures.get(spec[0]);
+                if (tex == null) continue;
+                float px = Float.parseFloat(spec[1]);
+                float py = Float.parseFloat(spec[2]);
+                if ("1".equals(spec[3])) {
+                    batch.setColor(1f, fireFlicker, fireFlicker * 0.96f, 1f);
+                } else {
+                    batch.setColor(Color.WHITE);
+                }
+                batch.draw(tex, px, py, tex.getWidth(), tex.getHeight());
+            }
+            batch.setColor(Color.WHITE);
+        }
+
+        // 2. Gothic Portal Archways
+        for (RegionPortal portal : activePortals) {
+            Texture pTex = getPortalTexture(portal);
+            if (pTex != null) {
+                if (portal.isLocked()) {
+                    batch.setColor(0.85f, 0.85f, 0.88f, 1f);
+                } else {
+                    batch.setColor(pulse, pulse, 1f, 1f);
+                }
+                float drawW = portal.getWidth() + 20f;
+                float drawH = portal.getHeight() + 14f;
+                float drawX = portal.getX() - 10f;
+                float drawY = portal.getY();
+                batch.draw(pTex, drawX, drawY, drawW, drawH);
+            }
+        }
+        batch.setColor(Color.WHITE);
+
+        // 3. Checkpoints (Sanctuary Monolith Shrine)
+        for (Checkpoint cp : activeCheckpoints) {
+            Texture cpTex = cp.isActivated() ? checkpointLitTexture : checkpointUnlitTexture;
+            if (cpTex != null) {
+                if (cp.isActivated()) {
+                    batch.setColor(1f, fireFlicker, fireFlicker * 0.96f, 1f);
+                } else {
+                    batch.setColor(Color.WHITE);
+                }
+                float drawW = Math.max(cpTex.getWidth(), cp.getWidth());
+                float drawH = cpTex.getHeight() * (drawW / cpTex.getWidth());
+                float drawX = cp.getX() + (cp.getWidth() - drawW) * 0.5f;
+                batch.draw(cpTex, drawX, cp.getY(), drawW, drawH);
+            }
+        }
+        batch.setColor(Color.WHITE);
+
+        // 4. Upgrade Altar
+        if (upgradeStation != null && upgradeAltarTexture != null) {
+            float glow = 0.94f + 0.06f * (float) Math.sin(portalAnimTime * 4.2f);
+            batch.setColor(glow, 1f, glow, 1f);
+            float drawW = Math.max(upgradeAltarTexture.getWidth(), upgradeStation.getWidth());
+            float drawH = upgradeAltarTexture.getHeight();
+            float drawX = upgradeStation.getX() + (upgradeStation.getWidth() - drawW) * 0.5f;
+            batch.draw(upgradeAltarTexture, drawX, upgradeStation.getY(), drawW, drawH);
+            batch.setColor(Color.WHITE);
+        }
+
+        // 5. Weapon Racks (Sword / Greatsword / Spear)
+        for (WeaponStation ws : activeWeaponStations) {
+            Texture rackTex = getWeaponRackTexture(ws);
+            if (rackTex != null) {
+                float drawW = rackTex.getWidth();
+                float drawH = rackTex.getHeight();
+                float drawX = ws.getX() + (ws.getWidth() - drawW) * 0.5f;
+                batch.draw(rackTex, drawX, ws.getY(), drawW, drawH);
+            }
+        }
+
+        batch.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    private void loadStaticRegionBackground(GameManager.Region region, String folder) {
+        if (Gdx.files == null) {
+            return;
+        }
+        String primary = "backgrounds/" + folder + "/background.png";
+        String fallback = "backgrounds/" + folder + "/layer1_background.png";
+        String path = Gdx.files.internal(primary).exists() ? primary
+                : (Gdx.files.internal(fallback).exists() ? fallback : null);
+        if (path == null) {
+            return;
+        }
+        Texture bg = new Texture(Gdx.files.internal(path));
+        bg.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        regionBackgrounds.put(region, bg);
+    }
+
+    private void renderStaticBackground(Texture bg, float mapWidth, float mapHeight) {
+        if (bg == null) {
+            return;
+        }
+        batch.setProjectionMatrix(worldCamera.combined);
+        batch.begin();
+        batch.setColor(Color.WHITE);
+        float texAspect = (float) bg.getWidth() / (float) bg.getHeight();
+        float mapAspect = mapHeight > 0f ? (mapWidth / mapHeight) : texAspect;
+        if (Math.abs(texAspect - mapAspect) <= 0.35f) {
+            batch.draw(bg, 0f, 0f, mapWidth, mapHeight);
         } else {
-            bg.addLayer("backgrounds/" + folder + "/background.png", 1.00f, 1.00f, 0f, true);
+            float drawH = Math.max(mapHeight, worldCamera.viewportHeight);
+            float tileW = drawH * texAspect;
+            for (float x = 0f; x < mapWidth; x += tileW) {
+                batch.draw(bg, x, 0f, tileW, drawH);
+            }
         }
-        if (bg.hasLayers()) {
-            regionBackgrounds.put(region, bg);
-        }
+        batch.end();
     }
 
     private TextButton createFloatingPopupButton(String text, TextButton.TextButtonStyle style) {
@@ -950,7 +1199,10 @@ public class GameScreen extends ScreenAdapter {
         // checkpoint)
         if (activeArenaMap != null && !activeArenaMap.getCheckpoints().isEmpty()) {
             for (Checkpoint cp : activeArenaMap.getCheckpoints()) {
-                if (lastActivatedCheckpoint != null && lastActivatedCheckpoint.getRegion() == region) {
+                if (lastActivatedCheckpoint != null
+                        && lastActivatedCheckpoint.getRegion() == region
+                        && lastActivatedCheckpoint.getId() != null
+                        && lastActivatedCheckpoint.getId().equals(cp.getId())) {
                     cp.setActivated(true);
                 }
                 activeCheckpoints.add(cp);
@@ -1241,27 +1493,65 @@ public class GameScreen extends ScreenAdapter {
         notificationPopup.show("CHECKPOINT TRAVEL", "Main Hub Checkpoint", Color.GOLD);
     }
 
+    private void updateCameraZoomForActiveMap() {
+        float mapW;
+        float mapH;
+        GameManager.Region cur = GameManager.getInstance().getCurrentRegion();
+        if (cur == GameManager.Region.TUTORIAL_HUB && hubMapManager != null) {
+            mapW = hubMapManager.getMapWidth();
+            mapH = hubMapManager.getMapHeight();
+        } else if (activeArenaMap != null) {
+            mapW = Math.max(1f, activeArenaMap.getMaxX() - activeArenaMap.getMinX());
+            mapH = activeArenaMap.getMapHeight();
+        } else {
+            worldCamera.zoom = 1f;
+            return;
+        }
+        if (worldCamera.viewportWidth > 0f && worldCamera.viewportHeight > 0f && mapW > 0f && mapH > 0f) {
+            float maxZoomW = mapW / worldCamera.viewportWidth;
+            float maxZoomH = mapH / worldCamera.viewportHeight;
+            worldCamera.zoom = Math.min(1f, Math.min(maxZoomW, maxZoomH));
+        } else {
+            worldCamera.zoom = 1f;
+        }
+    }
+
     private float cameraTargetX() {
         float desiredX = player.getX() + player.getWidth() / 2f;
-        if (GameManager.getInstance().getCurrentRegion() != GameManager.Region.TUTORIAL_HUB) {
-            if (activeArenaMap != null) {
-                return activeArenaMap.clampCameraX(desiredX, worldCamera.viewportWidth);
+        float visW = worldCamera.viewportWidth * worldCamera.zoom;
+        if (GameManager.getInstance().getCurrentRegion() == GameManager.Region.TUTORIAL_HUB) {
+            if (hubMapManager != null) {
+                return hubMapManager.clampCameraX(desiredX, visW);
             }
-            float arenaW = DEFAULT_ARENA_MAX_X - DEFAULT_ARENA_MIN_X;
-            if (arenaW <= worldCamera.viewportWidth) {
-                return (DEFAULT_ARENA_MIN_X + DEFAULT_ARENA_MAX_X) * 0.5f;
-            }
-            float halfW = worldCamera.viewportWidth * 0.5f;
-            return Math.max(DEFAULT_ARENA_MIN_X + halfW, Math.min(DEFAULT_ARENA_MAX_X - halfW, desiredX));
+            return desiredX;
         }
-        return desiredX;
+        if (activeArenaMap != null) {
+            return activeArenaMap.clampCameraX(desiredX, visW);
+        }
+        float arenaW = DEFAULT_ARENA_MAX_X - DEFAULT_ARENA_MIN_X;
+        if (arenaW <= visW) {
+            return (DEFAULT_ARENA_MIN_X + DEFAULT_ARENA_MAX_X) * 0.5f;
+        }
+        float halfW = visW * 0.5f;
+        return Math.max(DEFAULT_ARENA_MIN_X + halfW, Math.min(DEFAULT_ARENA_MAX_X - halfW, desiredX));
     }
 
     private float cameraTargetY() {
-        return Math.max(activeGroundY + worldCamera.viewportHeight * 0.195f, player.getY() + 30f);
+        float visH = worldCamera.viewportHeight * worldCamera.zoom;
+        if (GameManager.getInstance().getCurrentRegion() == GameManager.Region.TUTORIAL_HUB) {
+            if (hubMapManager != null) {
+                return hubMapManager.clampCameraY(player.getY() + 40f, visH);
+            }
+            return Math.max(activeGroundY + visH * 0.195f, player.getY() + 30f);
+        }
+        if (activeArenaMap != null) {
+            return activeArenaMap.clampCameraY(player.getY() + 40f, visH);
+        }
+        return Math.max(activeGroundY + visH * 0.195f, player.getY() + 30f);
     }
 
     private void snapCameraToPlayer() {
+        updateCameraZoomForActiveMap();
         worldCamera.position.x = cameraTargetX();
         worldCamera.position.y = cameraTargetY();
         worldCamera.update();
@@ -1383,13 +1673,22 @@ public class GameScreen extends ScreenAdapter {
             }
         }
 
+        float visW = worldCamera.viewportWidth * worldCamera.zoom;
+        float visH = worldCamera.viewportHeight * worldCamera.zoom;
         float targetCamX = cameraTargetX();
         float targetCamY = cameraTargetY();
         worldCamera.position.x += (targetCamX - worldCamera.position.x) * 5.5f * delta;
-        if (cur != GameManager.Region.TUTORIAL_HUB && activeArenaMap != null) {
-            worldCamera.position.x = activeArenaMap.clampCameraX(worldCamera.position.x, worldCamera.viewportWidth);
+        if (cur == GameManager.Region.TUTORIAL_HUB && hubMapManager != null) {
+            worldCamera.position.x = hubMapManager.clampCameraX(worldCamera.position.x, visW);
+        } else if (cur != GameManager.Region.TUTORIAL_HUB && activeArenaMap != null) {
+            worldCamera.position.x = activeArenaMap.clampCameraX(worldCamera.position.x, visW);
         }
         worldCamera.position.y += (targetCamY - worldCamera.position.y) * 5.5f * delta;
+        if (cur == GameManager.Region.TUTORIAL_HUB && hubMapManager != null) {
+            worldCamera.position.y = hubMapManager.clampCameraY(worldCamera.position.y, visH);
+        } else if (cur != GameManager.Region.TUTORIAL_HUB && activeArenaMap != null) {
+            worldCamera.position.y = activeArenaMap.clampCameraY(worldCamera.position.y, visH);
+        }
         worldCamera.update();
         uiCamera.update();
 
@@ -1400,10 +1699,12 @@ public class GameScreen extends ScreenAdapter {
 
         for (int i = activeEnemies.size() - 1; i >= 0; i--) {
             Enemy enemy = activeEnemies.get(i);
+            float prevEx = enemy.getX();
+            float prevEy = enemy.getY();
             enemy.update(delta, player);
             if (cur != GameManager.Region.TUTORIAL_HUB) {
                 if (activeArenaMap != null) {
-                    activeArenaMap.clampEnemyToMap(enemy);
+                    activeArenaMap.resolveEnemyCollisions(enemy, prevEx, prevEy, delta);
                 } else {
                     float maxEnemyX = DEFAULT_ARENA_MAX_X - enemy.getWidth();
                     if (enemy.getX() < DEFAULT_ARENA_MIN_X)
@@ -1489,10 +1790,10 @@ public class GameScreen extends ScreenAdapter {
     private void renderWorld(float delta) {
         GameManager.Region cur = GameManager.getInstance().getCurrentRegion();
 
-        ParallaxBackground regionBg = regionBackgrounds.get(cur);
+        Texture regionBg = regionBackgrounds.get(cur);
 
         if (cur == GameManager.Region.TUTORIAL_HUB) {
-            ScreenUtils.clear(0.09f, 0.11f, 0.15f, 1f);
+            ScreenUtils.clear(0.043f, 0.110f, 0.157f, 1f);
         } else if (cur == GameManager.Region.FORGOTTEN_TEMPLE) {
             ScreenUtils.clear(0.055f, 0.063f, 0.063f, 1f);
         } else if (cur == GameManager.Region.ASHEN_FOUNDRY) {
@@ -1504,15 +1805,19 @@ public class GameScreen extends ScreenAdapter {
         }
 
         if (cur == GameManager.Region.TUTORIAL_HUB && hubMapManager != null) {
+            renderStaticBackground(regionBg, hubMapManager.getMapWidth(), hubMapManager.getMapHeight());
             hubMapManager.render(worldCamera);
         } else {
-            if (regionBg != null) {
-                regionBg.render(batch, worldCamera, activeGroundY);
-            }
+            float bgMapW = activeArenaMap != null ? activeArenaMap.getMapWidth() : DEFAULT_ARENA_MAX_X;
+            float bgMapH = activeArenaMap != null ? activeArenaMap.getMapHeight() : worldCamera.viewportHeight;
+            renderStaticBackground(regionBg, bgMapW, bgMapH);
             if (activeArenaMap != null) {
                 activeArenaMap.render(worldCamera);
             }
         }
+
+        portalAnimTime += delta;
+        renderHubAndStationProps(cur);
 
         shapeRenderer.setProjectionMatrix(worldCamera.combined);
         shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
@@ -1547,8 +1852,11 @@ public class GameScreen extends ScreenAdapter {
             }
         }
 
-        // Portals
+        // Portals (fallback colored rectangle only when no portal texture is loaded)
         for (RegionPortal portal : activePortals) {
+            if (getPortalTexture(portal) != null) {
+                continue;
+            }
             Color pColor = portal.isLocked() ? Color.DARK_GRAY : portal.getColor();
             shapeRenderer.setColor(0.30f, 0.30f, 0.35f, 1f);
             shapeRenderer.rect(portal.getX() - 6, portal.getY(), 6, portal.getHeight());
@@ -1558,8 +1866,11 @@ public class GameScreen extends ScreenAdapter {
             shapeRenderer.rect(portal.getX(), portal.getY(), portal.getWidth(), portal.getHeight());
         }
 
-        // Checkpoints
+        // Checkpoints (fallback shape only when sprite missing)
         for (Checkpoint cp : activeCheckpoints) {
+            if ((cp.isActivated() ? checkpointLitTexture : checkpointUnlitTexture) != null) {
+                continue;
+            }
             shapeRenderer.setColor(0.15f, 0.15f, 0.18f, 1f);
             shapeRenderer.rect(cp.getX() - 6f, cp.getY(), cp.getWidth() + 12f, 14f);
 
@@ -1572,8 +1883,8 @@ public class GameScreen extends ScreenAdapter {
             shapeRenderer.circle(cp.getX() + cp.getWidth() / 2f, cp.getY() + cp.getHeight() - 24f, 8f);
         }
 
-        // Upgrade Station
-        if (upgradeStation != null) {
+        // Upgrade Station (fallback shape only when sprite missing)
+        if (upgradeStation != null && upgradeAltarTexture == null) {
             shapeRenderer.setColor(upgradeStation.getColor());
             shapeRenderer.rect(upgradeStation.getX(), upgradeStation.getY(), upgradeStation.getWidth(),
                     upgradeStation.getHeight());
@@ -1582,8 +1893,11 @@ public class GameScreen extends ScreenAdapter {
                     12);
         }
 
-        // Weapon Stations
+        // Weapon Stations (fallback shape only when sprite missing)
         for (WeaponStation ws : activeWeaponStations) {
+            if (getWeaponRackTexture(ws) != null) {
+                continue;
+            }
             shapeRenderer.setColor(ws.getColor());
             shapeRenderer.rect(ws.getX(), ws.getY(), ws.getWidth(), ws.getHeight());
             shapeRenderer.setColor(Color.WHITE);
@@ -1693,12 +2007,22 @@ public class GameScreen extends ScreenAdapter {
                     && AssetManager.getInstance().getAnimation("bulwark_idle") != null;
             boolean hasWizSprite = enemy instanceof Pyromancer
                     && AssetManager.getInstance().getAnimation("wiz_idle") != null;
+            boolean hasSporeSprite = enemy instanceof SporeSummoner
+                    && AssetManager.getInstance().getAnimation("spore_idle") != null;
+            boolean hasMinionSprite = enemy instanceof SporeMinion
+                    && AssetManager.getInstance().getAnimation("minion_idle") != null;
+            boolean hasWeaverSprite = enemy instanceof RootWeaver
+                    && AssetManager.getInstance().getAnimation("rootweaver_idle") != null;
+            boolean hasDummySprite = enemy instanceof TrainingDummy
+                    && trainingDummyPassiveTexture != null;
             boolean hasRootSprite = (enemy instanceof RootwardenBoss
                     && AssetManager.getInstance().getAnimation("root_idle") != null)
                     || (enemy instanceof RootNode && AssetManager.getInstance().getFrames("vfx_rootnode") != null);
 
             if (!hasMonkSprite && !hasNinjaSprite && !hasHarpySprite && !hasAbbotSprite
-                    && !hasLionSprite && !hasSlagSprite && !hasBulwarkSprite && !hasWizSprite && !hasRootSprite) {
+                    && !hasLionSprite && !hasSlagSprite && !hasBulwarkSprite && !hasWizSprite
+                    && !hasSporeSprite && !hasMinionSprite && !hasWeaverSprite && !hasDummySprite
+                    && !hasRootSprite) {
                 if (enemy.isFrozen()) {
                     shapeRenderer.setColor(Color.SKY);
                 } else if (enemy.isStunnedOrFrozen()) {
@@ -1730,7 +2054,10 @@ public class GameScreen extends ScreenAdapter {
             float barW = enemy.getWidth();
             float hpPct = (float) enemy.getHp() / enemy.getMaxHp();
             float barY = enemy.getY() + (hasBulwarkSprite ? BULWARK_HP_BAR_Y
-                    : (hasWizSprite ? enemy.getHeight() / 2f + WIZ_HP_BAR_DY : enemy.getHeight() + 6));
+                    : (hasWizSprite ? enemy.getHeight() / 2f + WIZ_HP_BAR_DY
+                    : (hasSporeSprite ? SPORE_HP_BAR_Y
+                    : (hasMinionSprite ? MINION_HP_BAR_Y
+                    : (hasWeaverSprite ? WEAVER_HP_BAR_Y : enemy.getHeight() + 6)))));
             shapeRenderer.setColor(Color.BLACK);
             shapeRenderer.rect(enemy.getX(), barY, barW, 5);
             shapeRenderer.setColor(enemy instanceof TrainingDummy ? Color.GREEN : Color.RED);
@@ -1752,6 +2079,10 @@ public class GameScreen extends ScreenAdapter {
             Hitbox ehb = enemy.getCurrentAttackHitbox();
             boolean rootVfx = enemy instanceof RootwardenBoss && !debugRender && rootwardenHasVfx((RootwardenBoss) enemy);
             if (rootVfx && RootwardenBoss.BRAMBLE_GRAB.equals(enemy.getStateName())) ehb = null; // digambar sebagai jerat akar
+            if (enemy instanceof RootWeaver && !debugRender
+                    && AssetManager.getInstance().getFrames("vfx_bramble") != null) {
+                ehb = null; // jerat akar Root Weaver digambar sebagai sprite bramble di renderCharacterSprites
+            }
             if (ehb != null && !ehb.isFinished()) {
                 shapeRenderer.setColor(ehb.getDebugColor());
                 shapeRenderer.rect(ehb.getX(), ehb.getY(), ehb.getWidth(), ehb.getHeight());
@@ -2462,6 +2793,130 @@ public class GameScreen extends ScreenAdapter {
         batch.setColor(Color.WHITE);
     }
 
+    /** Spore Summoner (4 frame snappy): gather -> angkat tongkat -> hentak & panggil minion -> pulih. */
+    private void drawSporeSummonerSprite(SporeSummoner summoner, float delta) {
+        AssetManager am = AssetManager.getInstance();
+        if (am.getAnimation("spore_idle") == null) return;
+        boolean moving = movedSinceLastFrame(summoner);
+        boolean summoning = summoner.isSummoning() && am.getFrames("spore_summon") != null;
+
+        String key = summoning ? "spore_summon"
+                : (moving && am.getAnimation("spore_walk") != null ? "spore_walk" : "spore_idle");
+        float t = advanceEnemyAnim(summoner, key, delta);
+        TextureRegion frame;
+        if (summoning) {
+            TextureRegion[] f = am.getFrames("spore_summon");
+            float p = summoner.getSummonProgress();
+            int idx;
+            if (!summoner.hasSummonedThisCast()) {
+                idx = p < 0.30f ? 0 : 1;
+            } else {
+                idx = p < 0.85f ? 2 : 3;
+            }
+            frame = f[Math.min(idx, f.length - 1)];
+        } else {
+            frame = am.getAnimation(key).getKeyFrame(t, true);
+        }
+        tintForStatus(summoner);
+        drawAnchored(frame, summoner, SPORE_SCALE, SPORE_BODY_X, SPORE_FEET_Y, summoner.isFacingRight());
+        batch.setColor(Color.WHITE);
+    }
+
+    /** Spore Minion (4 frame snappy): lompat pendek saat mengejar, mengembang lalu meledak saat detonate. */
+    private void drawSporeMinionSprite(SporeMinion minion, float delta) {
+        AssetManager am = AssetManager.getInstance();
+        if (am.getAnimation("minion_idle") == null) return;
+        boolean moving = movedSinceLastFrame(minion);
+        boolean detonating = minion.isDetonating() && am.getFrames("minion_attack") != null;
+
+        String key = detonating ? "minion_attack"
+                : (moving && am.getAnimation("minion_walk") != null ? "minion_walk" : "minion_idle");
+        float t = advanceEnemyAnim(minion, key, delta);
+        TextureRegion frame;
+        if (detonating) {
+            TextureRegion[] f = am.getFrames("minion_attack");
+            float p = minion.getDetonateProgress();
+            int idx = p < 0.28f ? 0 : (p < 0.62f ? 1 : (p < 0.88f ? 2 : 3));
+            frame = f[Math.min(idx, f.length - 1)];
+        } else {
+            frame = am.getAnimation(key).getKeyFrame(t, true);
+        }
+        tintForStatus(minion);
+        drawAnchored(frame, minion, MINION_SCALE, MINION_BODY_X, MINION_FEET_Y, minion.isFacingRight());
+        batch.setColor(Color.WHITE);
+    }
+
+    /** Root Weaver (4 frame snappy): pose cast mengikuti fase jerat akar (STARTUP/ACTIVE/RECOVERY) + VFX bramble. */
+    private void drawRootWeaverSprite(RootWeaver weaver, float delta) {
+        AssetManager am = AssetManager.getInstance();
+        if (am.getAnimation("rootweaver_idle") == null) return;
+        boolean moving = movedSinceLastFrame(weaver);
+        boolean channeling = weaver.isChanneling() && am.getFrames("rootweaver_channel") != null;
+
+        String key = channeling ? "rootweaver_channel"
+                : (moving && am.getAnimation("rootweaver_walk") != null ? "rootweaver_walk" : "rootweaver_idle");
+        float t = advanceEnemyAnim(weaver, key, delta);
+        TextureRegion frame;
+        Hitbox snare = weaver.getCurrentAttackHitbox();
+        if (channeling) {
+            TextureRegion[] f = am.getFrames("rootweaver_channel");
+            int idx;
+            if (snare != null && !snare.isFinished()) {
+                switch (snare.getCurrentPhase()) {
+                    case STARTUP:
+                        idx = snare.getPhaseProgress() < 0.55f ? 0 : 1;
+                        break;
+                    case ACTIVE:
+                        idx = 2;
+                        break;
+                    default:
+                        idx = 3;
+                        break;
+                }
+            } else {
+                idx = Math.min(f.length - 1, (int) (t / 0.20f));
+            }
+            frame = f[Math.min(idx, f.length - 1)];
+        } else {
+            frame = am.getAnimation(key).getKeyFrame(t, true);
+        }
+        tintForStatus(weaver);
+        drawAnchored(frame, weaver, WEAVER_SCALE, WEAVER_BODY_X, WEAVER_FEET_Y, weaver.isFacingRight());
+        batch.setColor(Color.WHITE);
+
+        // Gambar VFX akar menjerat di tanah target (pakai vfx_bramble yang sama dengan Rootwarden)
+        TextureRegion[] br = am.getFrames("vfx_bramble");
+        if (br != null && snare != null && !snare.isFinished()) {
+            float p = snare.getPhaseProgress();
+            int bIdx;
+            switch (snare.getCurrentPhase()) {
+                case STARTUP: bIdx = p < 0.5f ? 0 : 1; break;
+                case ACTIVE:  bIdx = p < 0.45f ? 2 : 3; break;
+                default:      bIdx = p < 0.45f ? 4 : (p < 0.75f ? 6 : 7); break;
+            }
+            drawVfxAnchored(br[Math.min(bIdx, br.length - 1)],
+                    snare.getX() + snare.getWidth() / 2f, snare.getY(), 38f, 138.6f, 0.55f);
+        }
+    }
+
+    /** Training Dummy di Main Hub (pasif vs agresif). */
+    private void drawTrainingDummySprite(TrainingDummy dummy) {
+        Texture tex = dummy.isAggressiveMode()
+                ? (trainingDummyAggressiveTexture != null ? trainingDummyAggressiveTexture : trainingDummyPassiveTexture)
+                : trainingDummyPassiveTexture;
+        if (tex == null) return;
+        if (dummy.isTelegraphingAttack()) {
+            batch.setColor(1f, 0.72f, 0.65f, 1f);
+        } else {
+            tintForStatus(dummy);
+        }
+        float drawW = tex.getWidth();
+        float drawH = tex.getHeight();
+        float drawX = dummy.getX() + (dummy.getWidth() - drawW) * 0.5f;
+        batch.draw(tex, drawX, dummy.getY(), drawW, drawH);
+        batch.setColor(Color.WHITE);
+    }
+
     /** Ledakan bola lava (8 frame x 0.06 dtk). */
     private void drawSlagImpacts(float delta) {
         TextureRegion[] frames = AssetManager.getInstance().getFrames("slag_impact");
@@ -2894,6 +3349,14 @@ public class GameScreen extends ScreenAdapter {
                 drawBulwarkSprite((ShieldBulwark) enemy, delta);
             } else if (enemy instanceof Pyromancer) {
                 drawWizardSprite((Pyromancer) enemy, delta);
+            } else if (enemy instanceof SporeSummoner) {
+                drawSporeSummonerSprite((SporeSummoner) enemy, delta);
+            } else if (enemy instanceof SporeMinion) {
+                drawSporeMinionSprite((SporeMinion) enemy, delta);
+            } else if (enemy instanceof RootWeaver) {
+                drawRootWeaverSprite((RootWeaver) enemy, delta);
+            } else if (enemy instanceof TrainingDummy) {
+                drawTrainingDummySprite((TrainingDummy) enemy);
             } else if (enemy instanceof RootwardenBoss) {
                 drawRootwardenSprite((RootwardenBoss) enemy, delta);
             } else if (enemy instanceof RootNode) {
@@ -2913,13 +3376,17 @@ public class GameScreen extends ScreenAdapter {
             ProjectileSprites.draw(batch, proj);
         }
 
-        String animKey = "Meong_Idle";
+        String wp = getPlayerWeaponPrefix();
+        String animKey = wp + "Idle";
         PlayerState state = player.getStateMachine().getCurrentState();
         if (state instanceof AttackState) {
             AttackState attackState = (AttackState) state;
             String sequence = player.getComboManager().getSequenceString();
             String baseAttackKey;
-            if (attackState.getAttackData() != null && attackState.getAttackData().isHeavy()) {
+            boolean isHeavy = attackState.getAttackData() != null && attackState.getAttackData().isHeavy();
+            if (!"Meong_".equals(wp)) {
+                baseAttackKey = isHeavy ? (wp + "Heavy") : (wp + "Light");
+            } else if (isHeavy) {
                 if (sequence.endsWith("L, L, H")) {
                     baseAttackKey = "Meong_LLH_3";
                 } else if (sequence.endsWith("H, H")) {
@@ -2934,17 +3401,17 @@ public class GameScreen extends ScreenAdapter {
             } else {
                 baseAttackKey = "Meong_Light";
             }
-            animKey = baseAttackKey + "#" + sequence;
+            animKey = baseAttackKey + "#" + sequence + "#" + System.identityHashCode(attackState);
         } else if (state instanceof DashState) {
             boolean monkDashUnlocked = GameManager.getInstance().isRegionCompleted(GameManager.Region.FORGOTTEN_TEMPLE)
                     && AssetManager.getInstance().getAnimation("Meong_MonkDash") != null;
-            animKey = monkDashUnlocked ? "Meong_MonkDash" : "Meong_Dash";
+            animKey = monkDashUnlocked ? "Meong_MonkDash" : (wp + "Dash");
         } else if (state instanceof SeismicSlamState && AssetManager.getInstance().getAnimation("Meong_Slam") != null) {
             animKey = "Meong_Slam";
         } else if (state instanceof JumpState || state instanceof SeismicSlamState) {
-            animKey = player.getVelocityY() > -60f ? "Meong_MauLompat" : "Meong_Lompat";
+            animKey = player.getVelocityY() > -60f ? (wp + "MauLompat") : (wp + "Lompat");
         } else if (state instanceof MoveState) {
-            animKey = "Meong_Run";
+            animKey = wp + "Run";
         }
 
         if (!animKey.equals(lastAnimKey)) {
@@ -2956,6 +3423,10 @@ public class GameScreen extends ScreenAdapter {
 
         String lookupKey = animKey.contains("#") ? animKey.substring(0, animKey.indexOf("#")) : animKey;
         Animation<TextureRegion> animation = AssetManager.getInstance().getAnimation(lookupKey);
+        if (animation == null && !"Meong_".equals(wp) && lookupKey.startsWith(wp)) {
+            lookupKey = "Meong_" + lookupKey.substring(wp.length());
+            animation = AssetManager.getInstance().getAnimation(lookupKey);
+        }
         if (animation == null) {
             animation = AssetManager.getInstance().getAnimation("Meong_Idle");
         }
@@ -2976,9 +3447,9 @@ public class GameScreen extends ScreenAdapter {
                 batch.setColor(Color.WHITE);
             }
 
-            boolean isJumpAnimation = lookupKey.equals("Meong_MauLompat") || lookupKey.equals("Meong_Lompat");
-            boolean isAttackAnimation = lookupKey.equals("Meong_Light")
-                    || lookupKey.equals("Meong_Heavy")
+            boolean isJumpAnimation = lookupKey.endsWith("_MauLompat") || lookupKey.endsWith("_Lompat");
+            boolean isAttackAnimation = lookupKey.endsWith("_Light")
+                    || lookupKey.endsWith("_Heavy")
                     || lookupKey.startsWith("Meong_LLL")
                     || lookupKey.startsWith("Meong_HH")
                     || lookupKey.startsWith("Meong_LLH");
@@ -3030,6 +3501,17 @@ public class GameScreen extends ScreenAdapter {
             batch.setColor(Color.WHITE);
         }
         batch.end();
+    }
+
+    private String getPlayerWeaponPrefix() {
+        com.Blasphemeows.combat.AttackStrategy strategy = player.getAttackStrategy();
+        if (strategy instanceof com.Blasphemeows.combat.GreatswordAttackStrategy) {
+            return "Meong_GS_";
+        }
+        if (strategy instanceof com.Blasphemeows.combat.SpearAttackStrategy) {
+            return "Meong_SP_";
+        }
+        return "Meong_";
     }
 
     private void pushHudCombatLog(String message) {
@@ -3546,10 +4028,38 @@ public class GameScreen extends ScreenAdapter {
             arena.dispose();
         }
         arenaMaps.clear();
-        for (ParallaxBackground bg : regionBackgrounds.values()) {
+        for (Texture bg : regionBackgrounds.values()) {
             bg.dispose();
         }
         regionBackgrounds.clear();
+        for (Texture pt : portalTextures.values()) {
+            pt.dispose();
+        }
+        portalTextures.clear();
+        if (lockedPortalTexture != null) {
+            lockedPortalTexture.dispose();
+            lockedPortalTexture = null;
+        }
+        Texture[] propTextures = {
+            checkpointUnlitTexture, checkpointLitTexture, upgradeAltarTexture,
+            weaponRackSwordTexture, weaponRackGreatswordTexture, weaponRackSpearTexture,
+            trainingDummyPassiveTexture, trainingDummyAggressiveTexture
+        };
+        for (Texture t : propTextures) {
+            if (t != null) t.dispose();
+        }
+        checkpointUnlitTexture = null;
+        checkpointLitTexture = null;
+        upgradeAltarTexture = null;
+        weaponRackSwordTexture = null;
+        weaponRackGreatswordTexture = null;
+        weaponRackSpearTexture = null;
+        trainingDummyPassiveTexture = null;
+        trainingDummyAggressiveTexture = null;
+        for (Texture dt : hubDecorTextures.values()) {
+            dt.dispose();
+        }
+        hubDecorTextures.clear();
         notificationPopup.dispose();
         pauseStage.dispose();
         checkpointStage.dispose();

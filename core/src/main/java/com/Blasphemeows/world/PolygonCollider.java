@@ -1,5 +1,6 @@
 package com.Blasphemeows.world;
 
+import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.player.Player;
 import com.badlogic.gdx.math.EarClippingTriangulator;
 import com.badlogic.gdx.utils.ShortArray;
@@ -383,6 +384,44 @@ public class PolygonCollider {
     /** Resolves collision between the player and this single polygon. */
     public boolean resolveCollision(Player player, float previousX, float previousY) {
         return resolveAll(Collections.singletonList(this), player, previousX, previousY);
+    }
+
+    /** Finds the highest walkable edge surface under an entity's foot span at or below maxAllowedY. */
+    public float findWalkableSurfaceY(float ex, float ew, float maxAllowedY) {
+        if (ex + ew < minX - 2f || ex > maxX + 2f || minY > maxAllowedY) {
+            return Float.NaN;
+        }
+        float leftX = ex + Math.min(4f, ew * 0.25f);
+        float rightX = ex + ew - Math.min(4f, ew * 0.25f);
+        return getWalkableSurfaceY(leftX, rightX, maxAllowedY);
+    }
+
+    /** Prevents grounded enemies from walking horizontally through solid vertical walls. */
+    public void pushEnemyOutOfSolidWalls(Enemy enemy) {
+        if (oneWay || enemy == null) {
+            return;
+        }
+        float ex = enemy.getX();
+        float ey = enemy.getY();
+        float ew = enemy.getWidth();
+        float eh = enemy.getHeight();
+        // Raise bottom margin slightly so walkable slopes at foot level do not wall-block
+        float checkY = ey + 14f;
+        float checkH = Math.max(8f, eh - 14f);
+        if (!overlapsBox(ex, checkY, ew, checkH)) {
+            return;
+        }
+        float maxPush = ew + 24f;
+        for (float dist = 1f; dist <= maxPush; dist += 1f) {
+            if (!overlapsBox(ex - dist, checkY, ew, checkH)) {
+                enemy.setX(ex - dist);
+                return;
+            }
+            if (!overlapsBox(ex + dist, checkY, ew, checkH)) {
+                enemy.setX(ex + dist);
+                return;
+            }
+        }
     }
 
     private static boolean anySolidOverlaps(

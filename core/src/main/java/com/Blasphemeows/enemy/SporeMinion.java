@@ -15,14 +15,26 @@ import com.Blasphemeows.systems.AudioManager;
  * Strategy: ChaseMovement + DetonateAction
  */
 public class SporeMinion extends Enemy {
+    public static final String STATE_DETONATE = "Minion Detonate";
+    private final DetonateAction detonateAction;
+
     public SporeMinion(float x, float y) {
         super("Spore Minion", x, y, 20f, 20f, 25, 130f);
         this.xpReward = 1;
         this.scoreType = com.Blasphemeows.score.EnemyScoreType.MINION;
 
         ApproachState swarm = new ApproachState("Minion Swarm", new ChaseMovement(24f));
-        swarm.addOption(new DetonateAction(), "Minion Detonate");
+        this.detonateAction = new DetonateAction();
+        swarm.addOption(detonateAction, STATE_DETONATE);
         stateMachine.start(this, swarm);
+    }
+
+    public boolean isDetonating() {
+        return STATE_DETONATE.equals(getStateName());
+    }
+
+    public float getDetonateProgress() {
+        return isDetonating() ? detonateAction.getProgress() : 0f;
     }
 
     private static class DetonateAction implements EnemyActionStrategy {
@@ -61,6 +73,10 @@ public class SporeMinion extends Enemy {
         @Override
         public void end(Enemy self) {
             self.setTelegraphing(false);
+        }
+
+        float getProgress() {
+            return Math.min(1f, timer / WINDUP);
         }
     }
 }

@@ -106,6 +106,9 @@ public abstract class Enemy {
     public void setFrontShield(boolean shield) { this.hasFrontShield = shield; }
     public float getMoveSpeed() { return moveSpeed; }
     public float getGroundY() { return groundY; }
+    public void setGroundY(float groundY) { this.groundY = groundY; }
+    public float getVelocityY() { return velocityY; }
+    public void setVelocityY(float velocityY) { this.velocityY = velocityY; }
     public boolean awardsReward() { return awardsReward; }
     public java.util.List<Hitbox> getExtraAttackHitboxes() { return extraAttackHitboxes; }
 
