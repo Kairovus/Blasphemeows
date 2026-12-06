@@ -2226,58 +2226,49 @@ public class GameScreen extends ScreenAdapter {
 
         renderCharacterSprites(delta);
 
-        shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
-        for (Hitbox hb : player.getActiveHitboxes()) {
-            if (!hb.isFinished()) {
-                shapeRenderer.setColor(hb.getDebugColor());
-                shapeRenderer.rect(hb.getX(), hb.getY(), hb.getWidth(), hb.getHeight());
-            }
-        }
-        for (Enemy enemy : activeEnemies) {
-            Hitbox ehb = enemy.getCurrentAttackHitbox();
-            boolean rootVfx = enemy instanceof RootwardenBoss && !debugRender && rootwardenHasVfx((RootwardenBoss) enemy);
-            if (rootVfx && RootwardenBoss.BRAMBLE_GRAB.equals(enemy.getStateName())) ehb = null; // digambar sebagai jerat akar
-            if (enemy instanceof RootWeaver && !debugRender
-                    && AssetManager.getInstance().getFrames("vfx_bramble") != null) {
-                ehb = null; // jerat akar Root Weaver digambar sebagai sprite bramble di renderCharacterSprites
-            }
-            if (ehb != null && !ehb.isFinished()) {
-                shapeRenderer.setColor(ehb.getDebugColor());
-                shapeRenderer.rect(ehb.getX(), ehb.getY(), ehb.getWidth(), ehb.getHeight());
-            }
-            // Hitbox tambahan yang aktif bersamaan (mis. pilar boss)
-            boolean pillarSprite = (enemy instanceof FallenAbbotBoss
-                    && AssetManager.getInstance().getFrames("vfx_pillar") != null) || rootVfx
-                    || (enemy instanceof AnvilWardenBoss && AssetManager.getInstance().getFrames("anvil_fissure") != null);
-            for (Hitbox extra : enemy.getExtraAttackHitboxes()) {
-                if (!extra.isFinished() && (!pillarSprite || debugRender)) {
-                    shapeRenderer.setColor(extra.getDebugColor());
-                    shapeRenderer.rect(extra.getX(), extra.getY(), extra.getWidth(), extra.getHeight());
+        // Attack hitboxes, entity hurtboxes & map debug overlay (F12 debug mode only)
+        if (debugRender) {
+            shapeRenderer.setProjectionMatrix(worldCamera.combined);
+            shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
+            for (Hitbox hb : player.getActiveHitboxes()) {
+                if (!hb.isFinished()) {
+                    shapeRenderer.setColor(hb.getDebugColor());
+                    shapeRenderer.rect(hb.getX(), hb.getY(), hb.getWidth(), hb.getHeight());
                 }
             }
-        }
-        shapeRenderer.end();
-
-        // Hurtboxes & debug overlay
-        shapeRenderer.begin(ShapeRenderer.ShapeType.Line);
-        for (Enemy enemy : activeEnemies) {
-            if (enemy.isAlive()) {
-                shapeRenderer.setColor(Color.ORANGE);
-                shapeRenderer.rect(enemy.getX() - 1, enemy.getY() - 1, enemy.getWidth() + 2, enemy.getHeight() + 2);
-                shapeRenderer.setColor(Color.GOLD);
-                shapeRenderer.rect(enemy.getX() - 3, enemy.getY() - 3, enemy.getWidth() + 6, enemy.getHeight() + 6);
+            for (Enemy enemy : activeEnemies) {
+                Hitbox ehb = enemy.getCurrentAttackHitbox();
+                if (ehb != null && !ehb.isFinished()) {
+                    shapeRenderer.setColor(ehb.getDebugColor());
+                    shapeRenderer.rect(ehb.getX(), ehb.getY(), ehb.getWidth(), ehb.getHeight());
+                }
+                for (Hitbox extra : enemy.getExtraAttackHitboxes()) {
+                    if (!extra.isFinished()) {
+                        shapeRenderer.setColor(extra.getDebugColor());
+                        shapeRenderer.rect(extra.getX(), extra.getY(), extra.getWidth(), extra.getHeight());
+                    }
+                }
             }
-        }
-        shapeRenderer.setColor(Color.LIME);
-        shapeRenderer.rect(player.getX() - 1, player.getY() - 1, player.getWidth() + 2, player.getHeight() + 2);
-        if (debugRender) {
+            shapeRenderer.end();
+
+            shapeRenderer.begin(ShapeRenderer.ShapeType.Line);
+            for (Enemy enemy : activeEnemies) {
+                if (enemy.isAlive()) {
+                    shapeRenderer.setColor(Color.ORANGE);
+                    shapeRenderer.rect(enemy.getX() - 1, enemy.getY() - 1, enemy.getWidth() + 2, enemy.getHeight() + 2);
+                    shapeRenderer.setColor(Color.GOLD);
+                    shapeRenderer.rect(enemy.getX() - 3, enemy.getY() - 3, enemy.getWidth() + 6, enemy.getHeight() + 6);
+                }
+            }
+            shapeRenderer.setColor(Color.LIME);
+            shapeRenderer.rect(player.getX() - 1, player.getY() - 1, player.getWidth() + 2, player.getHeight() + 2);
             if (cur == GameManager.Region.TUTORIAL_HUB && hubMapManager != null) {
                 hubMapManager.renderDebug(shapeRenderer);
             } else if (activeArenaMap != null) {
                 activeArenaMap.renderDebug(shapeRenderer);
             }
+            shapeRenderer.end();
         }
-        shapeRenderer.end();
 
         // World Prompts (Interactables only, Saltblack Combat font; debug boxes only in F12 debug mode)
         batch.setProjectionMatrix(worldCamera.combined);
@@ -3724,17 +3715,6 @@ public class GameScreen extends ScreenAdapter {
             float h = f.getRegionHeight() * VFX_IMPACT_SCALE;
             batch.draw(f, fx[0] - w / 2f, fx[1] - 4f * VFX_IMPACT_SCALE, w, h);
         }
-    }
-
-    /** True bila sheet VFX serangan Rootwarden sudah ada (kotak hitbox tidak perlu digambar). */
-    private boolean rootwardenHasVfx(RootwardenBoss boss) {
-        AssetManager am = AssetManager.getInstance();
-        String st = boss.getStateName();
-        if (RootwardenBoss.THORN_LINE.equals(st) || RootwardenBoss.STATE_ROOTED.equals(st)) return am.getFrames("vfx_thorn") != null;
-        if (RootwardenBoss.FALLING_CANOPY.equals(st)) return am.getFrames("vfx_log") != null;
-        if (RootwardenBoss.GLACIAL_CATACLYSM.equals(st)) return am.getFrames("vfx_cata") != null;
-        if (RootwardenBoss.BRAMBLE_GRAB.equals(st)) return am.getFrames("vfx_bramble") != null;
-        return false;
     }
 
     /** Pilih frame dari fase hitbox: peringatan (STARTUP) -> serangan (ACTIVE) -> hilang (RECOVERY). */
