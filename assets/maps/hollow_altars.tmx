@@ -1,11 +1,11 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="180" height="45" tilewidth="16" tileheight="16" infinite="0" nextlayerid="8" nextobjectid="36">
- <properties>
-  <property name="groundY" type="float" value="0"/>
- </properties>
- <tileset firstgid="1" source="../tilesets/hollow_altars_tileset.tsx"/>
- <layer id="1" name="Terrain" width="180" height="45">
-  <data encoding="csv">
+<?xml version="1.0" encoding="utf-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="180" height="45" tilewidth="16" tileheight="16" infinite="0" nextlayerid="8" nextobjectid="37">
+  <properties>
+    <property name="groundY" type="float" value="0" />
+  </properties>
+  <tileset firstgid="1" source="../tilesets/hollow_altars_tileset.tsx" />
+  <layer id="1" name="Terrain" width="180" height="45">
+    <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -52,9 +52,9 @@
 4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,
 4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4
 </data>
- </layer>
- <layer id="2" name="Walls" width="180" height="45">
-  <data encoding="csv">
+  </layer>
+  <layer id="2" name="Walls" width="180" height="45">
+    <data encoding="csv">
 10,10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,10,10,
 10,10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,10,10,
 10,10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,10,10,
@@ -101,9 +101,9 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
- </layer>
- <layer id="3" name="Platform" width="180" height="45">
-  <data encoding="csv">
+  </layer>
+  <layer id="3" name="Platform" width="180" height="45">
+    <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -150,172 +150,177 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
- </layer>
- <objectgroup id="4" name="Collision">
-  <object id="1" name="colosseum_ground_contour" x="0" y="576">
-   <polygon points="0,0 304,0 336,32 880,32 992,-16 1136,-16 1168,16 1232,16 1264,48 1328,48 1360,80 2496,80 2528,48 2592,48 2624,16 2688,16 2720,-16 2880,-16 2880,144 0,144"/>
-  </object>
-  <object id="2" name="left_wall" x="0" y="0" width="32" height="576"/>
-  <object id="3" name="right_wall" x="2848" y="0" width="32" height="560"/>
-  <object id="4" name="plat_field_step_w" type="platform" x="368" y="544" width="48" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="5" name="plat_field_altar" type="platform" x="560" y="480" width="96" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="6" name="plat_field_iron_e" type="platform" x="784" y="528" width="64" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="7" name="plat_col_r36_w1" type="platform" x="1376" y="576" width="48" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="8" name="plat_col_r36_w2" type="platform" x="1712" y="576" width="48" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="9" name="plat_col_r36_e2" type="platform" x="2096" y="576" width="48" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="10" name="plat_col_r36_e1" type="platform" x="2432" y="576" width="48" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="11" name="plat_col_r33_rim_w" type="platform" x="1200" y="528" width="64" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="12" name="plat_col_r33_w" type="platform" x="1520" y="528" width="80" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="13" name="plat_col_r33_e" type="platform" x="2256" y="528" width="80" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="14" name="plat_col_r33_rim_e" type="platform" x="2592" y="528" width="64" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="15" name="plat_col_r29_w1" type="platform" x="1344" y="464" width="64" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="16" name="plat_col_r29_w2" type="platform" x="1664" y="464" width="64" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="17" name="plat_col_center_altar" type="platform" x="1872" y="464" width="112" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="18" name="plat_col_r29_e2" type="platform" x="2128" y="464" width="64" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="19" name="plat_col_r29_e1" type="platform" x="2448" y="464" width="64" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="20" name="plat_col_r24_rim_w" type="platform" x="1216" y="384" width="80" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="21" name="plat_col_r24_w" type="platform" x="1504" y="384" width="80" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="22" name="plat_col_r24_e" type="platform" x="2272" y="384" width="80" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="23" name="plat_col_r24_rim_e" type="platform" x="2560" y="384" width="80" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="24" name="plat_col_r20_w" type="platform" x="1712" y="320" width="64" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
-  <object id="25" name="plat_col_r20_e" type="platform" x="2080" y="320" width="64" height="16">
-   <properties>
-    <property name="oneWay" type="bool" value="true"/>
-   </properties>
-  </object>
- </objectgroup>
- <objectgroup id="5" name="Interactables">
-  <object id="26" name="return_portal" x="40" y="500" width="46" height="76">
-   <properties>
-    <property name="destination" value="TUTORIAL_HUB"/>
-    <property name="label" value="Return to Main Hub"/>
-    <property name="objectType" value="portal"/>
-   </properties>
-  </object>
-  <object id="27" name="sanctuary_checkpoint" x="114" y="508" width="40" height="68">
-   <properties>
-    <property name="objectType" value="checkpoint"/>
-   </properties>
-  </object>
-  <object id="34" name="hollow_checkpoint_mid" x="1044" y="492" width="40" height="68">
-   <properties>
-    <property name="interactable" type="bool" value="true"/>
-    <property name="label" value="Colosseum Threshold Shrine"/>
-    <property name="objectType" value="checkpoint"/>
-   </properties>
-  </object>
-  <object id="35" name="hollow_checkpoint_east" x="2756" y="492" width="40" height="68">
-   <properties>
-    <property name="interactable" type="bool" value="true"/>
-    <property name="label" value="Eastern Colosseum Terrace"/>
-    <property name="objectType" value="checkpoint"/>
-   </properties>
-  </object>
- </objectgroup>
- <objectgroup id="6" name="SpawnPoints">
-  <object id="28" name="Spawn" x="188" y="512" width="32" height="64"/>
-  <object id="29" name="Check_Spawn" x="118" y="512" width="32" height="64"/>
-  <object id="30" name="enemy_melee_1" x="464" y="560" width="32" height="48">
-   <properties>
-    <property name="enemyType" value="melee"/>
-   </properties>
-  </object>
-  <object id="31" name="enemy_ranged_1" x="592" y="432" width="32" height="48">
-   <properties>
-    <property name="enemyType" value="ranged"/>
-   </properties>
-  </object>
-  <object id="32" name="enemy_special_1" x="800" y="560" width="32" height="48">
-   <properties>
-    <property name="enemyType" value="special"/>
-   </properties>
-  </object>
- </objectgroup>
- <objectgroup id="7" name="Playerref">
-  <object id="33" name="PLAYER" x="188" y="512" width="32" height="64"/>
- </objectgroup>
+  </layer>
+  <objectgroup id="4" name="Collision">
+    <object id="1" name="colosseum_ground_contour" x="0" y="576">
+      <polygon points="0,0 304,0 336,32 880,32 992,-16 1136,-16 1168,16 1232,16 1264,48 1328,48 1360,80 2496,80 2528,48 2592,48 2624,16 2688,16 2720,-16 2880,-16 2880,144 0,144" />
+    </object>
+    <object id="2" name="left_wall" x="0" y="0" width="32" height="576" />
+    <object id="3" name="right_wall" x="2848" y="0" width="32" height="560" />
+    <object id="4" name="plat_field_step_w" type="platform" x="368" y="544" width="48" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="5" name="plat_field_altar" type="platform" x="560" y="480" width="96" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="6" name="plat_field_iron_e" type="platform" x="784" y="528" width="64" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="7" name="plat_col_r36_w1" type="platform" x="1376" y="576" width="48" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="8" name="plat_col_r36_w2" type="platform" x="1712" y="576" width="48" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="9" name="plat_col_r36_e2" type="platform" x="2096" y="576" width="48" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="10" name="plat_col_r36_e1" type="platform" x="2432" y="576" width="48" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="11" name="plat_col_r33_rim_w" type="platform" x="1200" y="528" width="64" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="12" name="plat_col_r33_w" type="platform" x="1520" y="528" width="80" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="13" name="plat_col_r33_e" type="platform" x="2256" y="528" width="80" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="14" name="plat_col_r33_rim_e" type="platform" x="2592" y="528" width="64" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="15" name="plat_col_r29_w1" type="platform" x="1344" y="464" width="64" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="16" name="plat_col_r29_w2" type="platform" x="1664" y="464" width="64" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="17" name="plat_col_center_altar" type="platform" x="1872" y="464" width="112" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="18" name="plat_col_r29_e2" type="platform" x="2128" y="464" width="64" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="19" name="plat_col_r29_e1" type="platform" x="2448" y="464" width="64" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="20" name="plat_col_r24_rim_w" type="platform" x="1216" y="384" width="80" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="21" name="plat_col_r24_w" type="platform" x="1504" y="384" width="80" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="22" name="plat_col_r24_e" type="platform" x="2272" y="384" width="80" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="23" name="plat_col_r24_rim_e" type="platform" x="2560" y="384" width="80" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="24" name="plat_col_r20_w" type="platform" x="1712" y="320" width="64" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="25" name="plat_col_r20_e" type="platform" x="2080" y="320" width="64" height="16">
+      <properties>
+        <property name="oneWay" type="bool" value="true" />
+      </properties>
+    </object>
+  </objectgroup>
+  <objectgroup id="5" name="Interactables">
+    <object id="26" name="return_portal" x="40" y="500" width="46" height="76">
+      <properties>
+        <property name="objectType" value="portal" />
+        <property name="destination" value="TUTORIAL_HUB" />
+        <property name="label" value="Return to Main Hub" />
+      </properties>
+    </object>
+    <object id="27" name="sanctuary_checkpoint" x="114" y="508" width="40" height="68">
+      <properties>
+        <property name="objectType" value="checkpoint" />
+      </properties>
+    </object>
+    <object id="34" name="hollow_checkpoint_mid" x="1044" y="492" width="40" height="68">
+      <properties>
+        <property name="interactable" type="bool" value="true" />
+        <property name="objectType" value="checkpoint" />
+        <property name="label" value="Colosseum Threshold Shrine" />
+      </properties>
+    </object>
+    <object id="35" name="hollow_checkpoint_east" x="2756" y="492" width="40" height="68">
+      <properties>
+        <property name="interactable" type="bool" value="true" />
+        <property name="objectType" value="checkpoint" />
+        <property name="label" value="Eastern Colosseum Terrace" />
+      </properties>
+    </object>
+  </objectgroup>
+  <objectgroup id="6" name="SpawnPoints">
+    <object id="28" name="Spawn" x="188" y="512" width="32" height="64" />
+    <object id="29" name="Check_Spawn" x="118" y="512" width="32" height="64" />
+    <object id="30" name="enemy_melee_1" x="464" y="560" width="32" height="48">
+      <properties>
+        <property name="enemyType" value="melee" />
+      </properties>
+    </object>
+    <object id="31" name="enemy_ranged_1" x="592" y="432" width="32" height="48">
+      <properties>
+        <property name="enemyType" value="ranged" />
+      </properties>
+    </object>
+    <object id="32" name="enemy_special_1" x="800" y="560" width="32" height="48">
+      <properties>
+        <property name="enemyType" value="special" />
+      </properties>
+    </object>
+    <object id="36" name="boss_1" x="1875" y="406" width="100" height="250">
+      <properties>
+        <property name="enemyType" value="boss" />
+      </properties>
+    </object>
+  </objectgroup>
+  <objectgroup id="7" name="Playerref">
+    <object id="33" name="PLAYER" x="188" y="512" width="32" height="64" />
+  </objectgroup>
 </map>

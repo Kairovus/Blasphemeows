@@ -36,6 +36,9 @@ public final class ProjectileSprites {
         if (p.getType() == Projectile.Type.FROST_ORB) {
             return AssetManager.getInstance().getFrames("vfx_frostorb") != null;
         }
+        if (p.getType() == Projectile.Type.IRON_CHUNK) {
+            return AssetManager.getInstance().getFrames("anvil_chunk") != null;
+        }
         if (p.getType() == Projectile.Type.FIREBALL && p.isHostile()) {
             return AssetManager.getInstance().getFrames("wiz_orb") != null;
         }
@@ -105,7 +108,27 @@ public final class ProjectileSprites {
         batch.draw(f, cx - ox, cy - oy, ox, oy, w, h, 1f, 1f, angle);
     }
 
+    /** Bongkah besi pijar Anvil Warden: diputar mengikuti arah terbang. Pusat bongkah di sel = (78, 35). */
+    private static void drawIronChunk(SpriteBatch batch, Projectile p) {
+        TextureRegion[] frames = AssetManager.getInstance().getFrames("anvil_chunk");
+        if (frames == null) return;
+        TextureRegion f = frames[(int) (p.getAge() / 0.07f) % frames.length];
+        float scale = 0.45f;
+        float w = f.getRegionWidth() * scale;
+        float h = f.getRegionHeight() * scale;
+        float ox = 78f * scale;
+        float oy = (f.getRegionHeight() - 35f) * scale;
+        float cx = p.getX() + p.getWidth() / 2f;
+        float cy = p.getY() + p.getHeight() / 2f;
+        float angle = (float) Math.toDegrees(Math.atan2(p.getVelocityY(), p.getVelocityX()));
+        batch.draw(f, cx - ox, cy - oy, ox, oy, w, h, 1f, 1f, angle);
+    }
+
     public static void draw(SpriteBatch batch, Projectile p) {
+        if (p.getType() == Projectile.Type.IRON_CHUNK) {
+            drawIronChunk(batch, p);
+            return;
+        }
         if (p.getType() == Projectile.Type.FIREBALL && p.isHostile()) {
             drawWizardOrb(batch, p);
             return;

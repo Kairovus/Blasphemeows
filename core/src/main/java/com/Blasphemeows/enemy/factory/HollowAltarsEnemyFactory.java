@@ -6,6 +6,7 @@ import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.enemy.RootWeaver;
 import com.Blasphemeows.enemy.ShieldBulwark;
 import com.Blasphemeows.enemy.TempleMonk;
+import com.Blasphemeows.enemy.boss.SuperMegaCrazyKillerBoss;
 
 /**
  * Concrete Factory for the Final Region:
@@ -41,6 +42,12 @@ public class HollowAltarsEnemyFactory extends EnemyFactory {
 
     public Enemy createRootController(float x, float y) {
         return new RootWeaver(x, y);
+    }
+
+    /** Final boss: anak kucing di atas altar, SUPER_MEGA_CRAZY_KILLER_BOSS. */
+    @Override
+    public Enemy createBoss(float x, float y) {
+        return new SuperMegaCrazyKillerBoss(x, y);
     }
 
     @Override

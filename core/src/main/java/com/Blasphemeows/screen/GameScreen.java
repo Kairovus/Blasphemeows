@@ -20,6 +20,8 @@ import com.Blasphemeows.enemy.SporeSummoner;
 import com.Blasphemeows.enemy.boss.BossEnemy;
 import com.Blasphemeows.enemy.boss.FallenAbbotBoss;
 import com.Blasphemeows.enemy.boss.RootwardenBoss;
+import com.Blasphemeows.enemy.boss.AnvilWardenBoss;
+import com.Blasphemeows.enemy.boss.SuperMegaCrazyKillerBoss;
 import com.Blasphemeows.enemy.RootNode;
 import com.Blasphemeows.world.RewardOrbPickup;
 import com.Blasphemeows.enemy.ai.ComboAction;
@@ -77,6 +79,7 @@ import com.badlogic.gdx.ScreenAdapter;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.Animation;
 import com.badlogic.gdx.math.MathUtils;
@@ -213,6 +216,49 @@ public class GameScreen extends ScreenAdapter {
     private boolean abbotWasLanding;
     // Hadiah boss yang harus diambil pemain (Frost Heart Rootwarden)
     private RewardOrbPickup rewardOrb;
+    // ---- SUPER_MEGA_CRAZY_KILLER_BOSS (final boss Hollow Altars) ----
+    private static final float CAT_SCALE = 0.5f;
+    private static final float CAT_ANCHOR_X = 180f;
+    private static final float CAT_ANCHOR_Y = 292f;
+    private static final float CAT_ALTAR_SCALE = 1.25f;
+    private static final float CAT_PROP_SCALE = 0.75f;
+    private static final float CAT_BOX_SCALE = 1.15f;
+    private static final float CAT_BOX_AX = 128.5f;
+    private static final float CAT_BOX_AY = 151f;
+    /** Titik kaki tiap sheet bayangan (IDLE, PAW, TAIL, ROAR), piksel dari kiri-atas sel. */
+    private static final float[][] CAT_SHADOW_ANCHOR = { { 160f, 323f }, { 211f, 314f }, { 331f, 313f }, { 174f, 298f } };
+    private static final float[] CAT_RING_AX = { 134f, 139f, 144f, 148.5f, 123.5f, 130f };
+    private static final float[] CAT_RING_R = { 30f, 58f, 91f, 104.5f, 123.5f, 106f };
+    private static final float CAT_RING_AY = 110f;
+    private static final float CAT_CLAW_SCALE = 0.42f;
+    private boolean catSleepActive;
+    private boolean catPetted;
+    private float catSleepTime;
+    private float catPetTime;
+    private float catSleepX;
+    private float catSleepY;
+    private float catFxTime;
+    private Texture catWhitePixel;
+    // ---- Anvil Warden ----
+    private static final float ANVIL_SCALE = 0.6f;
+    private static final float ANVIL_BODY_X = 200f;
+    private static final float ANVIL_FEET_Y = 340f;
+    private static final float[] ANVIL_DEATH_TIMES = { 0.35f, 0.40f, 0.40f, 0.45f, 0.40f };
+    private boolean anvilCorpseActive;
+    private float anvilCorpseTime;
+    private float anvilCorpseCenterX;
+    private float anvilCorpseY;
+    private boolean anvilCorpseFacingRight;
+    private boolean anvilCorePending;
+    private final List<float[]> anvilImpacts = new ArrayList<float[]>();   // {x, y, umur, skala}
+    private final List<float[]> anvilDust = new ArrayList<float[]>();      // {x, y, umur}
+    private final List<float[]> anvilTremors = new ArrayList<float[]>();   // {x, y, umur}
+    private final List<float[]> anvilEventBuffer = new ArrayList<float[]>();
+    private float shakeTime;
+    private float anvilFxTime;
+    private float shakeStrength;
+    private float lastShakeX;
+    private float lastShakeY;
     // Root Node yang hancur: {x tengah, y tanah, umur}
     private final java.util.List<float[]> rootNodeBursts = new java.util.ArrayList<float[]>();
     // Mayat Rootwarden: animasi hancur, lalu tumpukan kayu tetap tergeletak
@@ -1126,6 +1172,14 @@ public class GameScreen extends ScreenAdapter {
         rewardOrb = null;
         rootCorpseActive = false;
         rootOrbPending = false;
+        anvilCorpseActive = false;
+        anvilCorePending = false;
+        catSleepActive = false;
+        catPetted = false;
+        anvilImpacts.clear();
+        anvilDust.clear();
+        anvilTremors.clear();
+        shakeTime = 0f;
         rootNodeBursts.clear();
         slagImpacts.clear();
         abbotWasLanding = false;
@@ -1351,6 +1405,12 @@ public class GameScreen extends ScreenAdapter {
     private void handleContextualInteraction() {
         float px = player.getX();
         float py = player.getY();
+
+        // 0. Mengelus kucing final boss yang sudah tertidur = akhir pertarungan
+        if (isNearSleepingCat()) {
+            petSleepingCat();
+            return;
+        }
 
         // 1. Checkpoint interaction
         for (Checkpoint cp : activeCheckpoints) {
@@ -1696,7 +1756,11 @@ public class GameScreen extends ScreenAdapter {
 
         float prevX = player.getX();
         float prevY = player.getY();
-        inputHandler.handleInput(player);
+        if (isPlayerAsleepByPurr()) {
+            player.move(0f);          // tertidur oleh dengkuran kucing: tidak bisa bergerak/menyerang
+        } else {
+            inputHandler.handleInput(player);
+        }
         player.update(delta);
 
         if (cur == GameManager.Region.TUTORIAL_HUB && hubMapManager != null) {
@@ -1734,6 +1798,9 @@ public class GameScreen extends ScreenAdapter {
         float visH = worldCamera.viewportHeight * worldCamera.zoom;
         float targetCamX = cameraTargetX();
         float targetCamY = cameraTargetY();
+        // lepas guncangan frame sebelumnya dulu supaya tidak menumpuk ke posisi kamera
+        worldCamera.position.x -= lastShakeX;
+        worldCamera.position.y -= lastShakeY;
         worldCamera.position.x += (targetCamX - worldCamera.position.x) * 5.5f * delta;
         if (cur == GameManager.Region.TUTORIAL_HUB && hubMapManager != null) {
             worldCamera.position.x = hubMapManager.clampCameraX(worldCamera.position.x, visW);
@@ -1745,6 +1812,14 @@ public class GameScreen extends ScreenAdapter {
             worldCamera.position.y = hubMapManager.clampCameraY(worldCamera.position.y, visH);
         } else if (cur != GameManager.Region.TUTORIAL_HUB && activeArenaMap != null) {
             worldCamera.position.y = activeArenaMap.clampCameraY(worldCamera.position.y, visH);
+        }
+        lastShakeX = 0f;
+        lastShakeY = 0f;
+        if (shakeTime > 0f) {
+            shakeTime -= delta;
+            float k = shakeStrength * Math.max(0f, shakeTime) / 0.35f;
+            lastShakeY = MathUtils.cos(shakeTime * 75f) * k;     // hentakan: naik-turun saja
+            worldCamera.position.y += lastShakeY;
         }
         worldCamera.update();
         uiCamera.update();
@@ -1834,6 +1909,9 @@ public class GameScreen extends ScreenAdapter {
             }
 
             if (!proj.isActive()) {
+                if (proj.getType() == Projectile.Type.IRON_CHUNK) {
+                    anvilDust.add(new float[] { proj.getX() + proj.getWidth() / 2f, Math.max(proj.getY(), activeGroundY), 0f });
+                }
                 if (proj.getType() == Projectile.Type.MOLTEN_SLAG) {
                     AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_EXPLODE);
                     slagImpacts.add(new float[] { proj.getX() + proj.getWidth() / 2f,
@@ -2084,7 +2162,11 @@ public class GameScreen extends ScreenAdapter {
                     && AssetManager.getInstance().getAnimation("rootweaver_idle") != null;
             boolean hasDummySprite = enemy instanceof TrainingDummy
                     && trainingDummyPassiveTexture != null;
-            boolean hasRootSprite = (enemy instanceof RootwardenBoss
+            boolean hasAnvilSprite = enemy instanceof AnvilWardenBoss
+                    && AssetManager.getInstance().getAnimation("anvil_idle") != null;
+            boolean hasCatSprite = enemy instanceof SuperMegaCrazyKillerBoss
+                    && AssetManager.getInstance().getFrames("cat_stare") != null;
+            boolean hasRootSprite = hasAnvilSprite || hasCatSprite || (enemy instanceof RootwardenBoss
                     && AssetManager.getInstance().getAnimation("root_idle") != null)
                     || (enemy instanceof RootNode && AssetManager.getInstance().getFrames("vfx_rootnode") != null);
 
@@ -2158,7 +2240,8 @@ public class GameScreen extends ScreenAdapter {
             }
             // Hitbox tambahan yang aktif bersamaan (mis. pilar boss)
             boolean pillarSprite = (enemy instanceof FallenAbbotBoss
-                    && AssetManager.getInstance().getFrames("vfx_pillar") != null) || rootVfx;
+                    && AssetManager.getInstance().getFrames("vfx_pillar") != null) || rootVfx
+                    || (enemy instanceof AnvilWardenBoss && AssetManager.getInstance().getFrames("anvil_fissure") != null);
             for (Hitbox extra : enemy.getExtraAttackHitboxes()) {
                 if (!extra.isFinished() && (!pillarSprite || debugRender)) {
                     shapeRenderer.setColor(extra.getDebugColor());
@@ -2194,6 +2277,11 @@ public class GameScreen extends ScreenAdapter {
         batch.begin();
         BitmapFont promptFont = theme.getSmallFont();
         String interactKey = KeyBindings.getInstance().getKeyLabel(KeyBindings.Action.INTERACT);
+
+        if (isNearSleepingCat()) {
+            drawWorldPrompt(promptFont, "[" + interactKey + "] Pet the kitty",
+                    catSleepX, catSleepY + 270f, MenuTheme.CONN_CHECKING);
+        }
 
         for (Checkpoint cp : activeCheckpoints) {
             if (cp.isPlayerNearby(player.getX(), player.getY())) {
@@ -2461,8 +2549,8 @@ public class GameScreen extends ScreenAdapter {
             scaleX = 1.02f - 0.02f * step;
             rotation = -3f;
         }
-        if (boss.isStunnedOrFrozen() && !boss.isFrozen() && !key.equals("abbot_stagger")) {
-            shakeX = (float) Math.sin(t * 60f) * 2f;
+        if (boss.isStunnedOrFrozen()) {
+            // stun/stagger: diam di tempat, tanpa getaran kiri-kanan
         } else if (!scripted && action instanceof LeapSlamAction && ((LeapSlamAction) action).isAirborne()) {
             scaleX = 0.94f;
             scaleY = 1.08f;
@@ -2552,6 +2640,593 @@ public class GameScreen extends ScreenAdapter {
         tintForStatus(brute);
         drawAnchored(frame, brute, LION_SCALE, LION_BODY_X, LION_FEET_Y, brute.isFacingRight());
         batch.setColor(Color.WHITE);
+    }
+
+    // ======================= SUPER_MEGA_CRAZY_KILLER_BOSS =======================
+
+    private TextureRegion catFrame(String key, int index) {
+        TextureRegion[] f = AssetManager.getInstance().getFrames(key);
+        if (f == null || f.length == 0) return null;
+        return f[Math.max(0, Math.min(f.length - 1, index))];
+    }
+
+    private TextureRegion catPropFrame(SuperMegaCrazyKillerBoss.PropType t) {
+        switch (t) {
+            case CANDLE: return catFrame("cat_candle", 0);
+            case CHALICE: return catFrame("cat_chalice", 0);
+            default: return catFrame("cat_bell", 0);
+        }
+    }
+
+    /** Gambar region dengan titik jangkar (ax, ay; dari kiri-atas sel) di (x, y) dunia, skala & rotasi dari jangkar. */
+    private void drawCatRegion(TextureRegion f, float x, float y, float ax, float ay, float scale,
+                               float sx, float sy, float rot) {
+        float w = f.getRegionWidth() * scale;
+        float h = f.getRegionHeight() * scale;
+        float ox = ax * scale;
+        float oy = (f.getRegionHeight() - ay) * scale;
+        batch.draw(f, x - ox, y - oy, ox, oy, w, h, sx, sy, rot);
+    }
+
+    /** Altar + benda di atasnya (lilin, cawan, lonceng). boss == null = semua benda ada (setelah pertarungan). */
+    private void drawCatAltar(float cx, float gy, SuperMegaCrazyKillerBoss boss) {
+        TextureRegion altar = catFrame("cat_altar", 0);
+        if (altar != null) {
+            batch.setColor(Color.WHITE);
+            drawCatRegion(altar, cx, gy, altar.getRegionWidth() / 2f, altar.getRegionHeight(), CAT_ALTAR_SCALE, 1f, 1f, 0f);
+        }
+        for (SuperMegaCrazyKillerBoss.PropType t : SuperMegaCrazyKillerBoss.PropType.values()) {
+            if (boss != null && !boss.isPropOnAltar(t)) continue;
+            TextureRegion pr = catPropFrame(t);
+            if (pr == null) continue;
+            drawCatRegion(pr, cx + t.slotX, gy + SuperMegaCrazyKillerBoss.ALTAR_TOP_Y,
+                    pr.getRegionWidth() / 2f, pr.getRegionHeight(), CAT_PROP_SCALE, 1f, 1f, 0f);
+        }
+    }
+
+    /** Bayangan kucing di dinding / lantai. Sheet menghadap kanan. */
+    private void drawCatShadow(SuperMegaCrazyKillerBoss boss, float alphaMul) {
+        SuperMegaCrazyKillerBoss.ShadowAnim a = boss.getShadowAnim();
+        if (a == SuperMegaCrazyKillerBoss.ShadowAnim.HIDDEN) return;
+        String[] keys = { "cat_sh_idle", "cat_sh_paw", "cat_sh_tail", "cat_sh_roar" };
+        TextureRegion f = catFrame(keys[a.ordinal()], boss.getShadowFrame());
+        if (f == null) return;
+        float[] anc = CAT_SHADOW_ANCHOR[a.ordinal()];
+        boolean onFloor = boss.getShadowY() < boss.getGroundY() + 12f;
+        float alpha = (onFloor ? 0.92f : 0.72f) * alphaMul;
+        drawVfxAt(f, boss.getShadowX(), boss.getShadowY(), anc[0], anc[1], boss.getShadowScale(),
+                !boss.isShadowFacingRight(), alpha);
+    }
+
+    private void drawCatBoss(SuperMegaCrazyKillerBoss boss, float delta) {
+        if (AssetManager.getInstance().getFrames("cat_stare") == null) return;
+        catFxTime += delta;
+        float cx = boss.getCenterX();
+        float gy = boss.getGroundY();
+
+        drawCatShadow(boss, 1f);
+        drawCatAltar(cx, gy, boss);
+
+        // Cuteness Aura: lingkaran pink lembut di belakang kucing selama ia menatap pemain
+        TextureRegion[] ring = AssetManager.getInstance().getFrames("cat_ring");
+        if (ring != null && boss.isAwake() && !boss.isDistracted()) {
+            float pulse = 0.5f + 0.5f * MathUtils.sin(catFxTime * 3f);
+            TextureRegion r = ring[3];
+            batch.setColor(1f, 0.6f, 0.8f, 0.22f + 0.12f * pulse);
+            float scale = (70f + 6f * pulse) / CAT_RING_R[3];
+            drawCatRegion(r, cx, boss.getSeatY() + 62f, CAT_RING_AX[3], CAT_RING_AY, scale, 1f, 1f, 0f);
+            batch.setColor(Color.WHITE);
+        }
+
+        drawCatPose(boss, cx, boss.getSeatY());
+    }
+
+    private void drawCatPose(SuperMegaCrazyKillerBoss boss, float x, float y) {
+        SuperMegaCrazyKillerBoss.Pose pose = boss.getPose();
+        float t = boss.getCatTime();
+        boolean sleepy = pose == SuperMegaCrazyKillerBoss.Pose.SLEEP || pose == SuperMegaCrazyKillerBoss.Pose.FAINT;
+        float breathe = sleepy ? 0.03f * MathUtils.sin(t * 1.6f) : 0.016f * MathUtils.sin(t * 2.4f);
+        float sx = 1f - breathe * 0.4f;
+        float sy = 1f + breathe;
+        float rot = 0f;
+        float ax = CAT_ANCHOR_X, ay = CAT_ANCHOR_Y, sc = CAT_SCALE;
+        TextureRegion f;
+        switch (pose) {
+            case SLEEP: f = catFrame("cat_sleep", 0); break;
+            case YAWN: f = catFrame("cat_yawn", 0); break;
+            case SWAT: f = catFrame("cat_swat", 0); break;
+            case LICK: f = catFrame("cat_lick", 0); break;
+            case FAINT: f = catFrame("cat_faint", 0); break;
+            case BOX_PEEK: f = catFrame("cat_box", 0); break;
+            case DIZZY:
+                f = catFrame("cat_sleep", 0);
+                rot = 7f * MathUtils.sin(t * 5f);                     // pusing: bergoyang pelan
+                break;
+            case BOX_CLOSED:
+            case BOX_BREAK: {
+                int idx = pose == SuperMegaCrazyKillerBoss.Pose.BOX_BREAK
+                        ? (boss.getPoseTime() < 0.2f ? 2 : 3)
+                        : (boss.getBoxHp() <= 1 ? 1 : 0);
+                f = catFrame("cat_boxbreak", idx);
+                ax = CAT_BOX_AX; ay = CAT_BOX_AY; sc = CAT_BOX_SCALE;
+                sx = 1f; sy = 1f;
+                if (pose == SuperMegaCrazyKillerBoss.Pose.BOX_CLOSED && ((int) (t / 1.3f)) % 3 == 0) {
+                    rot = 3f * MathUtils.sin(t * 22f);              // kardus kadang bergoyang, ada yang bergerak di dalam
+                }
+                break;
+            }
+            default: f = catFrame("cat_stare", 0); break;
+        }
+        if (f == null) return;
+        if (boss.isWatchingForMovement()) sc *= 1.05f;                 // mata membesar saat mengawasi
+
+        float alpha = 1f;
+        if (boss.isFainting() && boss.getFaintTime() >= SuperMegaCrazyKillerBoss.FAINT_TIME) {
+            alpha = ((int) (boss.getFaintTime() / 0.08f)) % 2 == 0 ? 1f : 0.45f;   // bangun lagi: berkedip
+        }
+        if (boss.isFrozen() || boss.isBrainFrozen()) batch.setColor(0.72f, 0.9f, 1f, alpha);
+        else batch.setColor(1f, 1f, 1f, alpha);
+        drawCatRegion(f, x, y, ax, ay, sc, sx, sy, rot);
+        batch.setColor(Color.WHITE);
+    }
+
+    /** Benda yang ditepis, cincin suara, titik laser, kegelapan Slow Blink, cakar, dan Zzz. */
+    private void drawCatVfx(float delta) {
+        SuperMegaCrazyKillerBoss boss = null;
+        for (Enemy e : activeEnemies) {
+            if (e instanceof SuperMegaCrazyKillerBoss && e.isAlive()) boss = (SuperMegaCrazyKillerBoss) e;
+        }
+        AssetManager am = AssetManager.getInstance();
+        if (boss == null || am.getFrames("cat_stare") == null) return;
+
+        for (SuperMegaCrazyKillerBoss.FlyingProp fp : boss.getFlyingProps()) {
+            TextureRegion pr = catPropFrame(fp.type);
+            if (pr == null) continue;
+            float alpha = fp.life > 4f ? Math.max(0f, (4.5f - fp.life) / 0.5f) : 1f;
+            float w = pr.getRegionWidth() * CAT_PROP_SCALE;
+            float h = pr.getRegionHeight() * CAT_PROP_SCALE;
+            batch.setColor(1f, 1f, 1f, alpha);
+            batch.draw(pr, fp.x - w / 2f, fp.y, w / 2f, h / 2f, w, h, 1f, 1f, -fp.rot);
+        }
+        batch.setColor(Color.WHITE);
+
+        TextureRegion[] ring = am.getFrames("cat_ring");
+        if (ring != null) {
+            for (SuperMegaCrazyKillerBoss.Ring r : boss.getRings()) {
+                int idx = r.r < 45f ? 0 : r.r < 80f ? 1 : r.r < 480f ? 3 : 4;   // frame 2 (cincin tebal) dilewati
+                float scale = r.r / CAT_RING_R[idx];
+                float alpha = r.r < 480f ? 1f : Math.max(0f, 1f - (r.r - 480f) / 220f);
+                if (r.hit) alpha *= 0.5f;                                 // cincin yang sudah lewat memudar
+                drawVfxAt(ring[idx], boss.getCenterX(), boss.getRingCenterY(), CAT_RING_AX[idx], CAT_RING_AY,
+                        scale, false, alpha);
+            }
+        }
+
+        TextureRegion[] laser = am.getFrames("cat_laser");
+        if (laser != null && boss.isLaserVisible()) {
+            int idx = boss.isLaserLocked()
+                    ? (((int) (catFxTime / 0.06f)) % 2 == 0 ? 2 : 0)      // terkunci: berkedip cepat
+                    : ((int) (catFxTime / 0.1f)) % 4;
+            drawVfxAt(laser[idx], boss.getLaserX(), boss.getLaserY() + 8f, 50f, 51f, 0.45f, false, 1f);
+        }
+
+        if (boss.getDarkness() > 0.01f) {
+            if (catWhitePixel == null) {
+                Pixmap pm = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+                pm.setColor(1f, 1f, 1f, 1f);
+                pm.fill();
+                catWhitePixel = new Texture(pm);
+                pm.dispose();
+            }
+            float vw = worldCamera.viewportWidth * worldCamera.zoom;
+            float vh = worldCamera.viewportHeight * worldCamera.zoom;
+            batch.setColor(0.02f, 0f, 0.04f, boss.getDarkness());
+            batch.draw(catWhitePixel, worldCamera.position.x - vw / 2f - 40f, worldCamera.position.y - vh / 2f - 40f,
+                    vw + 80f, vh + 80f);
+            batch.setColor(Color.WHITE);
+            drawCatShadow(boss, boss.getDarkness());                        // hanya mata & seringainya yang terlihat
+        }
+
+        TextureRegion[] claws = am.getFrames("cat_claws");
+        if (claws != null) {
+            for (SuperMegaCrazyKillerBoss.Claw c : boss.getClaws()) {
+                int idx;
+                float alpha = 1f;
+                if (c.age < c.fuse) {
+                    idx = ((int) (c.age / 0.15f)) % 2;                     // genangan hitam = peringatan
+                    alpha = 0.6f + 0.3f * MathUtils.sin(c.age * 14f);
+                } else {
+                    float e = c.age - c.fuse;
+                    idx = e < 0.08f ? 2 : e < 0.25f ? 3 : e < 0.42f ? 4 : 5;
+                }
+                drawVfxAt(claws[idx], c.x, c.y, 140f, 186f, CAT_CLAW_SCALE, false, alpha);
+            }
+        }
+
+        TextureRegion[] zzz = am.getFrames("cat_zzz");
+        if (zzz != null) {
+            if (boss.getPose() == SuperMegaCrazyKillerBoss.Pose.SLEEP) {
+                drawVfxAt(zzz[((int) (catFxTime / 0.35f)) % 4], boss.getCenterX() + 34f,
+                        boss.getSeatY() + 105f, 20f, 150f, 0.6f, false, 1f);
+            }
+            float drowsy = boss.getDrowsy() / SuperMegaCrazyKillerBoss.DROWSY_MAX;
+            if (boss.getPlayerSleepTimer() > 0f || drowsy > 0.05f) {
+                float a = boss.getPlayerSleepTimer() > 0f ? 1f : Math.min(1f, drowsy);
+                drawVfxAt(zzz[((int) (catFxTime / 0.3f)) % 4], player.getX() + player.getWidth() * 0.7f,
+                        player.getY() + player.getHeight() + 4f, 20f, 150f, 0.42f, false, a);
+            }
+        }
+    }
+
+    /** Setelah kalah: kucing meringkuk tidur di altar. Dielus = wilayah selesai. */
+    private void drawCatSleeping(float delta) {
+        if (!catSleepActive) return;
+        catSleepTime += delta;
+        if (catPetted) catPetTime += delta;
+        drawCatAltar(catSleepX, catSleepY, null);
+        TextureRegion f = catFrame("cat_faint", 0);
+        if (f != null) {
+            float breathe = 0.03f * MathUtils.sin(catSleepTime * 1.4f);
+            drawCatRegion(f, catSleepX, catSleepY + SuperMegaCrazyKillerBoss.SEAT_Y, CAT_ANCHOR_X, CAT_ANCHOR_Y,
+                    CAT_SCALE, 1f - breathe * 0.4f, 1f + breathe, 0f);
+        }
+        TextureRegion[] zzz = AssetManager.getInstance().getFrames("cat_zzz");
+        if (zzz != null) {
+            drawVfxAt(zzz[((int) (catSleepTime / 0.4f)) % 4], catSleepX + 60f,
+                    catSleepY + SuperMegaCrazyKillerBoss.SEAT_Y + 60f, 20f, 150f, 0.6f, false, 1f);
+        }
+        if (!catPetted) return;
+        // dielus: dengkuran pink lembut + kilau cinta
+        TextureRegion[] ring = AssetManager.getInstance().getFrames("cat_ring");
+        if (ring != null) {
+            float ph = (catPetTime % 1.4f) / 1.4f;
+            batch.setColor(1f, 0.6f, 0.8f, 0.5f * (1f - ph));
+            drawCatRegion(ring[3], catSleepX, catSleepY + SuperMegaCrazyKillerBoss.SEAT_Y + 30f,
+                    CAT_RING_AX[3], CAT_RING_AY, (30f + 90f * ph) / CAT_RING_R[3], 1f, 1f, 0f);
+        }
+        TextureRegion[] glow = AssetManager.getInstance().getFrames("cat_laser");
+        if (glow != null && catPetTime < 6f) {
+            for (int i = 0; i < 6; i++) {
+                float ph = (catPetTime * 0.6f + i / 6f) % 1f;
+                float gx = catSleepX + MathUtils.sin(i * 2.1f + catPetTime * 1.5f) * 50f;
+                float gy = catSleepY + SuperMegaCrazyKillerBoss.SEAT_Y + 40f + ph * 130f;
+                batch.setColor(1f, 0.55f, 0.75f, (1f - ph) * Math.min(1f, (6f - catPetTime)));
+                drawCatRegion(glow[2], gx, gy, 50f, 51f, 0.3f, 1f, 1f, 0f);
+            }
+        }
+        batch.setColor(Color.WHITE);
+    }
+
+    private boolean isPlayerAsleepByPurr() {
+        for (Enemy e : activeEnemies) {
+            if (e instanceof SuperMegaCrazyKillerBoss && e.isAlive()
+                    && ((SuperMegaCrazyKillerBoss) e).getPlayerSleepTimer() > 0f) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isNearSleepingCat() {
+        if (!catSleepActive || catPetted) return false;
+        float pcx = player.getX() + player.getWidth() / 2f;
+        return Math.abs(pcx - catSleepX) < 160f && player.getY() < catSleepY + 220f;
+    }
+
+    private void petSleepingCat() {
+        catPetted = true;
+        catPetTime = 0f;
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.REWARD_PICKUP);
+        grantRegionReward("You pet " + SuperMegaCrazyKillerBoss.DISPLAY_NAME + ". She purrs.");
+        showBossBanner("SHE PURRS. THE ALTARS ARE AT PEACE.");
+    }
+
+    // ======================= ANVIL WARDEN =======================
+
+    /** Pilih frame Anvil Warden dari state/aksi yang sedang berjalan, supaya pose selalu sinkron dengan hitbox. */
+    private TextureRegion pickAnvilFrame(AnvilWardenBoss boss, float delta, float[] lean) {
+        AssetManager am = AssetManager.getInstance();
+        TextureRegion[] idle = am.getFrames("anvil_idle");
+        TextureRegion[] walk = am.getFrames("anvil_walk");
+        TextureRegion[] strike = am.getFrames("anvil_strike");
+        TextureRegion[] leap = am.getFrames("anvil_leap");
+        TextureRegion[] over = am.getFrames("anvil_over");
+        TextureRegion[] cool = am.getFrames("anvil_cool");
+        String st = boss.getStateName();
+        EnemyActionStrategy action = boss.getCurrentAction();
+
+        if (!boss.isAwake()) {
+            float t = advanceEnemyAnim(boss, "anvil_idle", delta);
+            return am.getAnimation("anvil_idle").getKeyFrame(t, true);
+        }
+        if ("Boss Intro".equals(st) || "Boss Phase Shift".equals(st)) {
+            // mengaum: tungku menyala, tangan terbuka, lalu kembali memanggul palu
+            float t = advanceEnemyAnim(boss, "anvil_roar", delta);
+            int[] seq = { 0, 1, 2, 3, 4, 4, 5 };
+            return over[seq[Math.min(seq.length - 1, (int) (t / 0.23f))]];
+        }
+        if (AnvilWardenBoss.STATE_OVERHEAT.equals(st)) {
+            float p = boss.getStateTime() / AnvilWardenBoss.OVERHEAT_TIME;
+            return over[Math.min(5, (int) (p * 6f))];
+        }
+        if (AnvilWardenBoss.STATE_COOLING.equals(st)) {
+            float t = boss.getStateTime();
+            // frame 1-2 sheet berisi asap, tidak dipakai: cukup berlutut lalu bangkit
+            return t > AnvilWardenBoss.COOLING_TIME - 0.6f ? cool[3] : cool[0];
+        }
+        if (boss.isStunnedOrFrozen() && !boss.isFrozen()) {
+            return cool[0];                                          // stagger: jatuh berlutut sebentar
+        }
+        if (action instanceof AnvilWardenBoss.AnvilStrikeAction) {
+            AnvilWardenBoss.AnvilStrikeAction a = (AnvilWardenBoss.AnvilStrikeAction) action;
+            int[] map = { 0, 1, 1, 2, 3, 4, 4 };
+            int s = a.getStage();
+            if (s == 6 && a.getStageProgress() > 0.55f) return strike[5];
+            return strike[map[Math.min(6, s)]];
+        }
+        if (action instanceof AnvilWardenBoss.SlagMinesAction) {
+            AnvilWardenBoss.SlagMinesAction a = (AnvilWardenBoss.SlagMinesAction) action;
+            if (a.getStage() == 0) return strike[a.getStageProgress() < 0.35f ? 0 : 3];
+            if (a.getStage() == 1) return strike[4];
+            return strike[a.getStageProgress() < 0.5f ? 4 : 5];
+        }
+        if (action instanceof AnvilWardenBoss.TemperingGuardAction) {
+            AnvilWardenBoss.TemperingGuardAction a = (AnvilWardenBoss.TemperingGuardAction) action;
+            switch (a.getStage()) {
+                case 0: return strike[a.getStageProgress() < 0.4f ? 0 : 3];
+                case 1: return strike[3];                              // bertahan, palu di atas kepala
+                case 2: return strike[4];
+                default: return strike[a.getStageProgress() < 0.5f ? 4 : 5];
+            }
+        }
+        if (action instanceof AnvilWardenBoss.FurnaceVacuumAction) {
+            AnvilWardenBoss.FurnaceVacuumAction a = (AnvilWardenBoss.FurnaceVacuumAction) action;
+            if (a.getStage() == 0) return over[Math.min(2, (int) (a.getStageProgress() * 3f))];   // tungku menghirup
+            if (a.getStage() == 1) return over[4];                                                // meledak
+            return over[a.getStageProgress() < 0.5f ? 3 : 5];
+        }
+        if (action instanceof AnvilWardenBoss.AnvilRhythmAction) {
+            switch (((AnvilWardenBoss.AnvilRhythmAction) action).getBeatPart()) {
+                case 0: return leap[0];
+                case 1: return leap[1];
+                case 2: return leap[4];
+                default: return leap[5];
+            }
+        }
+        if (boss.isWalking() && walk != null) {
+            advanceEnemyAnim(boss, "anvil_walk", delta);
+            return walk[boss.getWalkFrame()];
+        }
+        if (boss.isOverheated()) return over[5];                     // diam tapi tubuh masih menyala
+        float t = advanceEnemyAnim(boss, "anvil_idle", delta);
+        return am.getAnimation("anvil_idle").getKeyFrame(t, true);
+    }
+
+    private void drawAnvilSprite(AnvilWardenBoss boss, float delta) {
+        if (AssetManager.getInstance().getFrames("anvil_idle") == null) return;
+        float[] lean = { 0f };
+        TextureRegion frame = pickAnvilFrame(boss, delta, lean);
+        if (frame == null) return;
+
+        float pulse = 0.5f + 0.5f * MathUtils.sin(anvilFxTime * 9f);
+        if (boss.isFrozen()) {
+            batch.setColor(Color.SKY);
+        } else if (boss.isInvulnerable() && boss.isAwake()) {
+            batch.setColor(1f, 0.85f + 0.15f * pulse, 0.75f + 0.2f * pulse, 1f);
+        } else if (boss.getCurrentAction() instanceof AnvilWardenBoss.TemperingGuardAction
+                && ((AnvilWardenBoss.TemperingGuardAction) boss.getCurrentAction()).isGuarding()) {
+            batch.setColor(1f, 0.9f + 0.1f * pulse, 0.55f + 0.25f * pulse, 1f);    // bertahan: palu berkilau keemasan
+        } else if (boss.isOverheated()) {
+            batch.setColor(1f, 0.78f + 0.12f * pulse, 0.62f + 0.12f * pulse, 1f);   // membara
+        } else if (boss.isCooling()) {
+            batch.setColor(0.85f, 0.88f, 0.95f, 1f);                                   // mendingin, pucat
+        } else {
+            batch.setColor(Color.WHITE);
+        }
+        float w = frame.getRegionWidth() * ANVIL_SCALE;
+        float h = frame.getRegionHeight() * ANVIL_SCALE;
+        float ox = ANVIL_BODY_X * ANVIL_SCALE;
+        float oy = (frame.getRegionHeight() - ANVIL_FEET_Y) * ANVIL_SCALE;
+        float ax = boss.getX() + boss.getWidth() / 2f;
+        boolean right = boss.isFacingRight();
+        batch.draw(frame, ax - ox, boss.getY() - oy, ox, oy, w, h, right ? 1f : -1f, 1f, right ? lean[0] : -lean[0]);
+        batch.setColor(Color.WHITE);
+    }
+
+    /** Gambar frame VFX dengan titik jangkar (ax, ay) di sel ditaruh di (x, y) dunia; flip opsional. */
+    private void drawVfxAt(TextureRegion f, float x, float y, float ax, float ay, float scale, boolean flip, float alpha) {
+        float w = f.getRegionWidth() * scale;
+        float h = f.getRegionHeight() * scale;
+        batch.setColor(1f, 1f, 1f, alpha);
+        batch.draw(f, x - ax * scale, y - (f.getRegionHeight() - ay) * scale, ax * scale,
+                (f.getRegionHeight() - ay) * scale, w, h, flip ? -1f : 1f, 1f, 0f);
+        batch.setColor(Color.WHITE);
+    }
+
+    /**
+     * VFX Anvil Warden: guncangan layar & debu tiap langkah/hantaman, ledakan percikan, jejak api,
+     * retakan lava (Seismic Fissure), tuangan lava (Molten Pour), dan uap saat mendingin.
+     */
+    private void drawAnvilVfx(float delta) {
+        AssetManager am = AssetManager.getInstance();
+        anvilFxTime += delta;
+        TextureRegion[] burst = am.getFrames("anvil_burst");
+        TextureRegion[] steam = am.getFrames("anvil_steam");
+
+        if (activeBoss instanceof AnvilWardenBoss) {
+            AnvilWardenBoss boss = (AnvilWardenBoss) activeBoss;
+            anvilEventBuffer.clear();
+            boss.drainImpactEvents(anvilEventBuffer);
+            for (float[] e : anvilEventBuffer) {
+                if (e[3] == 0f) {                       // langkah / rem: debu kecil + getar ringan
+                    anvilDust.add(new float[] { e[0], e[1], 0f });
+                    addShake(1.6f * e[2] / 0.25f, 0.18f);
+                } else if (e[3] == 1f) {                // palu menghantam tanah
+                    AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_SLAM);
+                    anvilImpacts.add(new float[] { e[0], e[1], 0f, 0.42f * (0.6f + 0.4f * e[2]) });
+                    anvilDust.add(new float[] { e[0] - 30f, e[1], 0f });
+                    anvilDust.add(new float[] { e[0] + 30f, e[1], 0f });
+                    addShake(6f * e[2], 0.35f);
+                } else if (e[3] == 3f) {                // Anvil Rhythm: getaran selebar lantai
+                    AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_SLAM);
+                    anvilTremors.add(new float[] { e[0], e[1], 0f });
+                    anvilImpacts.add(new float[] { e[0], e[1], 0f, 0.38f });
+                    addShake(5f, 0.3f);
+                } else {                                // overheat / Furnace Vacuum: tungku meledak
+                    AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_EXPLODE);
+                    anvilImpacts.add(new float[] { e[0], e[1] + 10f, 0f, 0.7f });
+                    addShake(5f, 0.4f);
+                }
+            }
+
+            // Jejak api di lantai
+            TextureRegion[] fire = am.getFrames("anvil_fire");
+            if (fire != null) {
+                for (float[] f : boss.getFirePatches()) {
+                    float age = f[5] - f[3];
+                    int idx = age < 0.15f ? 0 : (f[3] < 0.35f ? 3 : 1 + ((int) (age / 0.12f)) % 2);
+                    float sc = f[2] / 200f;
+                    drawVfxAt(fire[idx], f[0] + f[2] / 2f, f[1] - 2f, 128f, 169.5f, sc, ((int) f[0]) % 2 == 0, 1f);
+                }
+            }
+
+            EnemyActionStrategy action = boss.getCurrentAction();
+            TextureRegion[] chunk = am.getFrames("anvil_chunk");
+            TextureRegion[] fis = am.getFrames("anvil_fissure");
+
+            // Slag Mines: ingot tertancap, berkedip makin cepat sampai meledak
+            if (chunk != null) {
+                for (float[] m : boss.getMines()) {
+                    if (m[1] > 0f || m[3] != 0f) continue;
+                    float fuse = m[2];
+                    float rate = fuse < 0.8f ? 22f : (fuse < 1.6f ? 12f : 6f);
+                    float blink = 0.5f + 0.5f * MathUtils.sin(anvilFxTime * rate);
+                    TextureRegion f = chunk[0];
+                    float sc = 0.4f;
+                    batch.setColor(1f, 0.75f + 0.25f * blink, 0.55f + 0.45f * blink, 1f);
+                    batch.draw(f, m[0] - 78f * sc, boss.getGroundY() - 4f - (f.getRegionHeight() - 35f) * sc + 6f,
+                            78f * sc, (f.getRegionHeight() - 35f) * sc, f.getRegionWidth() * sc, f.getRegionHeight() * sc,
+                            1f, 1f, 90f);                                // tertancap tegak di lantai
+                }
+                batch.setColor(Color.WHITE);
+            }
+
+            // Furnace Vacuum: percikan & debu tersedot ke arah tungku
+            if (action instanceof AnvilWardenBoss.FurnaceVacuumAction && steam != null
+                    && ((AnvilWardenBoss.FurnaceVacuumAction) action).getStage() == 0) {
+                float cx = boss.getX() + boss.getWidth() / 2f;
+                float strength = 0.4f + 0.6f * ((AnvilWardenBoss.FurnaceVacuumAction) action).getStageProgress();
+                for (int k = 0; k < 10; k++) {
+                    float ph = (anvilFxTime * 1.6f + k / 10f) % 1f;
+                    float side = k % 2 == 0 ? -1f : 1f;
+                    float px = cx + side * 340f * (1f - ph);
+                    float py = boss.getGroundY() + 15f + (k * 17) % 70 * (1f - ph) + 50f * ph;
+                    TextureRegion f = steam[1];
+                    float sc = 0.06f + 0.04f * (1f - ph);
+                    batch.setColor(1f, 0.55f, 0.25f, 0.65f * strength * Math.min(1f, ph * 4f));
+                    batch.draw(f, px - 128f * sc, py - 100f * sc, f.getRegionWidth() * sc, f.getRegionHeight() * sc);
+                }
+                batch.setColor(Color.WHITE);
+            }
+
+            // Anvil Rhythm: lantai retak & menyala sebagai peringatan sebelum tiap hentakan
+            if (action instanceof AnvilWardenBoss.AnvilRhythmAction && fis != null) {
+                AnvilWardenBoss.AnvilRhythmAction r = (AnvilWardenBoss.AnvilRhythmAction) action;
+                int part = r.getBeatPart();
+                if (part == 0 || part == 1) {
+                    float cx = boss.getX() + boss.getWidth() / 2f;
+                    int idx = part == 0 && r.getStageProgress() < 0.5f ? 0 : 1;
+                    float alpha = part == 1 ? 1f : 0.55f + 0.45f * r.getStageProgress();
+                    for (float dx = 60f; dx <= AnvilWardenBoss.AnvilRhythmAction.TREMOR_RANGE; dx += 85f) {
+                        drawVfxAt(fis[idx], cx - dx, boss.getGroundY(), 105f, 172f, 0.3f, false, alpha);
+                        drawVfxAt(fis[idx], cx + dx, boss.getGroundY(), 105f, 172f, 0.3f, true, alpha);
+                    }
+                }
+            }
+        }
+
+        // Kilatan getaran Anvil Rhythm menyapu lantai
+        TextureRegion[] fisF = am.getFrames("anvil_fissure");
+        for (int i = anvilTremors.size() - 1; i >= 0; i--) {
+            float[] tr = anvilTremors.get(i);
+            tr[2] += delta;
+            if (fisF == null || tr[2] > 0.24f) { anvilTremors.remove(i); continue; }
+            int idx = tr[2] < 0.12f ? 2 : 3;
+            for (float dx = 60f; dx <= AnvilWardenBoss.AnvilRhythmAction.TREMOR_RANGE; dx += 85f) {
+                // menjalar dari tengah ke luar
+                if (dx > 60f + tr[2] * 2400f) break;
+                drawVfxAt(fisF[idx], tr[0] - dx, tr[1], 105f, 172f, 0.3f, false, 1f);
+                drawVfxAt(fisF[idx], tr[0] + dx, tr[1], 105f, 172f, 0.3f, true, 1f);
+            }
+        }
+
+        // Ledakan percikan (hantaman palu, bongkah besi jatuh, overheat)
+        for (int i = anvilImpacts.size() - 1; i >= 0; i--) {
+            float[] fx = anvilImpacts.get(i);
+            fx[2] += delta;
+            int idx = (int) (fx[2] / 0.08f);
+            if (burst == null || idx >= burst.length) { anvilImpacts.remove(i); continue; }
+            drawVfxAt(burst[idx], fx[0], fx[1], 128f, 149f, fx[3], false, 1f);
+        }
+        // Debu langkah: kepulan kecil kecoklatan dari sheet uap
+        for (int i = anvilDust.size() - 1; i >= 0; i--) {
+            float[] d = anvilDust.get(i);
+            d[2] += delta;
+            int idx = (int) (d[2] / 0.1f);
+            if (steam == null || idx >= steam.length) { anvilDust.remove(i); continue; }
+            TextureRegion f = steam[idx];
+            float sc = 0.13f;
+            batch.setColor(0.62f, 0.52f, 0.42f, 0.75f * (1f - d[2] / 0.4f));
+            batch.draw(f, d[0] - 128f * sc, d[1] - (f.getRegionHeight() - 207f) * sc, f.getRegionWidth() * sc,
+                    f.getRegionHeight() * sc);
+        }
+        batch.setColor(Color.WHITE);
+    }
+
+    private void addShake(float strength, float time) {
+        if (strength >= shakeStrength * Math.max(0f, shakeTime) / 0.35f) {
+            shakeStrength = strength;
+            shakeTime = time;
+        }
+    }
+
+    /** Mayat Anvil Warden: palu patah -> berlutut -> tungku padam -> roboh; lalu Forge Core muncul. */
+    private void drawAnvilCorpse(float delta) {
+        if (!anvilCorpseActive) return;
+        TextureRegion[] f = AssetManager.getInstance().getFrames("anvil_death");
+        if (f == null) { anvilCorpseActive = false; return; }
+        anvilCorpseTime += delta;
+        int idx = 0;
+        float acc = 0f;
+        while (idx < ANVIL_DEATH_TIMES.length && anvilCorpseTime >= acc + ANVIL_DEATH_TIMES[idx]) {
+            acc += ANVIL_DEATH_TIMES[idx];
+            idx++;
+        }
+        float dir = anvilCorpseFacingRight ? 1f : -1f;
+        if (idx == 4 && anvilCorpseTime - acc < delta * 1.5f) addShake(4f, 0.3f);   // badan menghantam tanah
+        if (idx >= ANVIL_DEATH_TIMES.length && anvilCorePending) {
+            anvilCorePending = false;
+            // posisi kristal di frame terakhir sheet (relatif tengah badan & tanah)
+            spawnForgeCore(anvilCorpseCenterX - 10.5f * dir, anvilCorpseY + 71f - RewardOrbPickup.SIZE / 2f, anvilCorpseY);
+        }
+        TextureRegion frame = f[Math.min(5, idx)];
+        float w = frame.getRegionWidth() * ANVIL_SCALE;
+        float h = frame.getRegionHeight() * ANVIL_SCALE;
+        float ox = ANVIL_BODY_X * ANVIL_SCALE;
+        float oy = (frame.getRegionHeight() - ANVIL_FEET_Y) * ANVIL_SCALE;
+        batch.setColor(Color.WHITE);
+        batch.draw(frame, anvilCorpseCenterX - ox, anvilCorpseY - oy, ox, oy, w, h, dir, 1f, 0f);
+    }
+
+    /** Forge Core muncul sebagai hadiah; Seismic Slam baru terbuka setelah diambil pemain. */
+    private void spawnForgeCore(float centerX, float startY, float groundY) {
+        rewardOrb = new RewardOrbPickup("Forge Core", centerX, startY, groundY);
+        rewardOrb.setListener(new RewardOrbPickup.ClaimListener() {
+            @Override
+            public void onClaimed(RewardOrbPickup orb) {
+                grantRegionReward("You claimed the Forge Core!");
+            }
+        });
     }
 
     /**
@@ -3243,11 +3918,13 @@ public class GameScreen extends ScreenAdapter {
     /** Sprite Frost Heart yang melayang (kalau sheet-nya ada; kalau tidak, lingkaran di shape pass). */
     private void drawRewardOrbSprite() {
         if (rewardOrb == null || rewardOrb.isClaimed()) return;
-        TextureRegion[] vh = AssetManager.getInstance().getFrames("vfx_heart");
+        boolean core = "Forge Core".equals(rewardOrb.getRewardName());
+        TextureRegion[] vh = core ? AssetManager.getInstance().getFrames("anvil_core")
+                : AssetManager.getInstance().getFrames("vfx_heart");
         TextureRegion[] f = vh != null ? vh : AssetManager.getInstance().getFrames("root_heart");
         if (f == null || f.length == 0) return;
         TextureRegion r = f[(int) (rewardOrb.getAge() / 0.12f) % f.length];
-        float base = vh != null ? 0.5f : ROOT_SCALE;
+        float base = core ? 0.24f : (vh != null ? 0.5f : ROOT_SCALE);
         float pulse = 1f + 0.06f * MathUtils.sin(rewardOrb.getAge() * 6f);
         float w = r.getRegionWidth() * base * pulse;
         float h = r.getRegionHeight() * base * pulse;
@@ -3430,12 +4107,20 @@ public class GameScreen extends ScreenAdapter {
                 drawRootwardenSprite((RootwardenBoss) enemy, delta);
             } else if (enemy instanceof RootNode) {
                 drawRootNodeSprite((RootNode) enemy, delta);
+            } else if (enemy instanceof AnvilWardenBoss) {
+                drawAnvilSprite((AnvilWardenBoss) enemy, delta);
+            } else if (enemy instanceof SuperMegaCrazyKillerBoss) {
+                drawCatBoss((SuperMegaCrazyKillerBoss) enemy, delta);
             }
         }
+        drawCatSleeping(delta);
+        drawCatVfx(delta);
 
         drawAbbotCorpse(delta);
         drawRootCorpse(delta);
         drawRootwardenVfx(delta);
+        drawAnvilCorpse(delta);
+        drawAnvilVfx(delta);
         drawRewardOrbSprite();
         drawBossVfx(delta);
         drawSlagImpacts(delta);
@@ -3751,6 +4436,38 @@ public class GameScreen extends ScreenAdapter {
             shapeRenderer.rect(poiseX - 1f, poiseY - 1f, poiseW + 2f, 6f);
             shapeRenderer.setColor(MenuTheme.CONN_CHECKING);
             shapeRenderer.rect(poiseX, poiseY, poiseW * Math.min(1f, activeBoss.getPoiseRatio()), 4f);
+            if (activeBoss instanceof AnvilWardenBoss) {
+                // Panas tungku (di bawah poise): penuh = overheat, berkedip saat overheated, pucat saat mendingin
+                AnvilWardenBoss aw = (AnvilWardenBoss) activeBoss;
+                float heatY = poiseY - 8f;
+                shapeRenderer.setColor(0f, 0f, 0f, 0.85f);
+                shapeRenderer.rect(poiseX - 1f, heatY - 1f, poiseW + 2f, 6f);
+                float pulse = 0.5f + 0.5f * MathUtils.sin(anvilFxTime * 12f);
+                if (aw.isOverheated()) shapeRenderer.setColor(1f, 0.55f + 0.4f * pulse, 0.2f + 0.5f * pulse, 1f);
+                else if (aw.isCooling()) shapeRenderer.setColor(0.75f, 0.8f, 0.85f, 1f);
+                else shapeRenderer.setColor(1f, 0.45f, 0.1f, 1f);
+                shapeRenderer.rect(poiseX, heatY, poiseW * Math.min(1f, aw.getHeatRatio()), 4f);
+            }
+            if (activeBoss instanceof SuperMegaCrazyKillerBoss) {
+                // 9 nyawa: garis pembatas di bar HP + 9 pip di bawah poise (pink = nyawa tersisa)
+                SuperMegaCrazyKillerBoss cat = (SuperMegaCrazyKillerBoss) activeBoss;
+                int lives = SuperMegaCrazyKillerBoss.LIVES;
+                shapeRenderer.setColor(0f, 0f, 0f, 0.9f);
+                for (int i = 1; i < lives; i++) {
+                    shapeRenderer.rect(bossSlotX + bossSlotW * i / lives - 1f, bossSlotY, 2f, bossSlotH);
+                }
+                float pipW = 14f, pipGap = 6f;
+                float pipsW = lives * pipW + (lives - 1) * pipGap;
+                float pipX = (uiCamera.viewportWidth - pipsW) * 0.5f;
+                float pipY = poiseY - 12f;
+                for (int i = 0; i < lives; i++) {
+                    shapeRenderer.setColor(0f, 0f, 0f, 0.85f);
+                    shapeRenderer.rect(pipX + i * (pipW + pipGap) - 1f, pipY - 1f, pipW + 2f, 8f);
+                    if (i < cat.getLives()) shapeRenderer.setColor(1f, 0.55f, 0.72f, 1f);
+                    else shapeRenderer.setColor(0.25f, 0.2f, 0.22f, 1f);
+                    shapeRenderer.rect(pipX + i * (pipW + pipGap), pipY, pipW, 6f);
+                }
+            }
         }
 
         if (hasLogs && logBoxAlpha > 0f) {
@@ -3849,6 +4566,20 @@ public class GameScreen extends ScreenAdapter {
                 batch.draw(bossTex, bossFrameX, bossFrameY, bossFrameW, bossFrameH);
             }
             String bossTitle = activeBoss.getName() + " - " + activeBoss.getPhaseName();
+            if (activeBoss instanceof AnvilWardenBoss) {
+                AnvilWardenBoss aw = (AnvilWardenBoss) activeBoss;
+                if (aw.isOverheated()) bossTitle += "  [OVERHEATED]";
+                else if (aw.isCooling()) bossTitle += "  [COOLING - STRIKE NOW]";
+            }
+            if (activeBoss instanceof SuperMegaCrazyKillerBoss) {
+                SuperMegaCrazyKillerBoss cat = (SuperMegaCrazyKillerBoss) activeBoss;
+                if (cat.isFainting()) bossTitle += "  [FAINTED - " + cat.getLives() + " LIVES LEFT]";
+                else if (cat.isBoxed()) bossTitle += "  [IN THE BOX - SLAM IT]";
+                else if (cat.isWatchingForMovement()) bossTitle += "  [DON'T MOVE]";
+                else if (cat.isBrainFrozen()) bossTitle += "  [BRAIN FREEZE]";
+                else if (cat.isDistracted()) bossTitle += "  [DISTRACTED - FULL DAMAGE]";
+                else bossTitle += "  [CUTENESS AURA -80%]";
+            }
             BitmapFont infoFont = theme.getInfoFont();
             hudLayout.setText(infoFont, bossTitle);
             drawShadowedText(infoFont, bossTitle,
@@ -3920,6 +4651,35 @@ public class GameScreen extends ScreenAdapter {
             }
             showBossBanner("THE FROST HEART HAS FALLEN");
             player.getAttributes().notifyCombatLog("Frost Heart Dropped");
+            return;
+        }
+        if (boss instanceof SuperMegaCrazyKillerBoss) {
+            // Kucingnya tidak mati: meringkuk tidur di altar. Wilayah selesai setelah pemain mengelusnya.
+            catSleepActive = true;
+            catPetted = false;
+            catSleepTime = 0f;
+            catPetTime = 0f;
+            catSleepX = ((SuperMegaCrazyKillerBoss) boss).getCenterX();
+            catSleepY = boss.getGroundY();
+            showBossBanner("SHE FELL ASLEEP...");
+            player.getAttributes().notifyCombatLog("Pet the kitty");
+            return;
+        }
+        if (boss instanceof AnvilWardenBoss) {
+            float cx = boss.getX() + boss.getWidth() / 2f;
+            if (AssetManager.getInstance().getFrames("anvil_death") != null) {
+                // palu patah, tungku padam, lalu Forge Core muncul di atas tumpukan zirah
+                anvilCorpseActive = true;
+                anvilCorpseTime = 0f;
+                anvilCorpseCenterX = cx;
+                anvilCorpseY = boss.getGroundY();
+                anvilCorpseFacingRight = boss.isFacingRight();
+                anvilCorePending = true;
+            } else {
+                spawnForgeCore(cx, boss.getY() + boss.getHeight() * 0.5f, boss.getGroundY());
+            }
+            showBossBanner("THE FORGE GROWS COLD");
+            player.getAttributes().notifyCombatLog("Forge Core Dropped");
             return;
         }
         grantRegionReward("Region Cleared");
