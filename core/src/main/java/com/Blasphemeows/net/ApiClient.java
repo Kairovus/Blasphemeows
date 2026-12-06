@@ -13,8 +13,10 @@ import com.badlogic.gdx.utils.JsonValue;
 public final class ApiClient {
     private static final ApiClient INSTANCE = new ApiClient();
 
-    /** Override with -Dblasphemeows.apiBaseUrl=https://your-host */
-    private String baseUrl = System.getProperty("blasphemeows.apiBaseUrl", "http://localhost:8080");
+    /** Override with -Dblasphemeows.apiBaseUrl=http://localhost:8080 */
+    private String baseUrl = System.getProperty(
+            "blasphemeows.apiBaseUrl",
+            "https://ysoiqpaizhdsmhjnefom.supabase.co/functions/v1");
 
     private final JsonReader jsonReader = new JsonReader();
 
@@ -147,7 +149,7 @@ public final class ApiClient {
                 .method("GET")
                 .url(baseUrl + "/api/leaderboard?limit=1")
                 .header("Accept", "application/json")
-                .timeout(3500)
+                .timeout(6000)
                 .build();
 
         Gdx.net.sendHttpRequest(request, new Net.HttpResponseListener() {

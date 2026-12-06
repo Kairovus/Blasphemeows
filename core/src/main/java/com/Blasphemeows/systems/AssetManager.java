@@ -1,6 +1,8 @@
 package com.Blasphemeows.systems;
 
+import com.badlogic.gdx.Application;
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.Animation;
@@ -34,8 +36,21 @@ public class AssetManager {
 
     public Texture loadTexture(String filename) {
         if (textureMap.containsKey(filename)) return textureMap.get(filename);
-        if (Gdx.files != null && Gdx.files.internal(filename).exists()) {
-            Pixmap raw = new Pixmap(Gdx.files.internal(filename));
+        if (Gdx.files == null) return null;
+        FileHandle handle = Gdx.files.internal(filename);
+        if (handle != null && handle.exists()) {
+            if (Gdx.app != null && Gdx.app.getType() == Application.ApplicationType.WebGL) {
+                try {
+                    Texture texture = new Texture(handle);
+                    texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+                    textureMap.put(filename, texture);
+                    return texture;
+                } catch (Throwable t) {
+                    Gdx.app.error("AssetManager", "Failed to load WebGL texture: " + filename, t);
+                    return null;
+                }
+            }
+            Pixmap raw = new Pixmap(handle);
             Pixmap clean = new Pixmap(raw.getWidth(), raw.getHeight(), Pixmap.Format.RGBA8888);
             clean.setBlending(Pixmap.Blending.None); // salin pixel apa adanya, jangan di-blend
 
