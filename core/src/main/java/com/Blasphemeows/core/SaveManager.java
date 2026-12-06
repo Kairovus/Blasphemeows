@@ -1,5 +1,6 @@
 package com.Blasphemeows.core;
 
+import com.badlogic.gdx.Application;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.Preferences;
@@ -330,6 +331,10 @@ public class SaveManager {
             return;
         }
 
+        if (Gdx.app != null && Gdx.app.getType() == Application.ApplicationType.WebGL) {
+            return;
+        }
+
         FileHandle legacyFile = Gdx.files.local(LEGACY_SAVE_FILE_NAME);
         if (legacyFile.exists()) {
             legacyFile.delete();
@@ -341,6 +346,9 @@ public class SaveManager {
     }
 
     private String readLegacySave() {
+        if (Gdx.app != null && Gdx.app.getType() == Application.ApplicationType.WebGL) {
+            return null;
+        }
         FileHandle legacyFile = Gdx.files.local(LEGACY_SAVE_FILE_NAME);
         if (legacyFile.exists()) return legacyFile.readString();
 

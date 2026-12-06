@@ -54,9 +54,9 @@ public class SuperMegaCrazyKillerBoss extends BossEnemy {
     public static final float SHADOW_GROWTH = 0.06f;
 
     // ---- Ukuran dunia (altar + kucing) ----
-    public static final float HURT_W = 100f;
+    public static final float HURT_W = 240f;
     public static final float SEAT_Y = 120f;        // kaki kucing di atas lantai (di atas bantal altar)
-    public static final float CAT_H = 130f;
+    public static final float CAT_H = 150f;
     public static final float ALTAR_TOP_Y = 102f;   // permukaan meja altar
     public static final float SHADOW_HOME_Y = 34f;  // bayangan di dinding, sedikit di atas lantai
 
@@ -65,19 +65,19 @@ public class SuperMegaCrazyKillerBoss extends BossEnemy {
 
     // ---- Serangan ----
     public static final float DOT_SPEED = 175f;
-    public static final float POUNCE_W = 96f;
-    public static final float POUNCE_H = 72f;
-    public static final float TAIL_REACH = 360f;
-    public static final float TAIL_H = 34f;
+    public static final float POUNCE_W = 140f;
+    public static final float POUNCE_H = 105f;
+    public static final float TAIL_REACH = 460f;
+    public static final float TAIL_H = 52f;
     public static final float RING_SPEED = 230f;
     public static final float RING_MAX_R = 700f;
-    public static final float RING_THICK = 16f;
+    public static final float RING_THICK = 26f;
     public static final float RING_CENTER_Y = SEAT_Y + 70f;
     public static final float PURR_RANGE = 330f;
     public static final float DROWSY_MAX = 3f;
     public static final float SLEEP_TIME = 1.6f;
-    public static final float CLAW_W = 70f;
-    public static final float CLAW_H = 90f;
+    public static final float CLAW_W = 105f;
+    public static final float CLAW_H = 130f;
     public static final float CLAW_ACTIVE = 0.25f;
     public static final int BOX_HP = 3;
     public static final float PROP_RESTOCK = 6f;
@@ -88,9 +88,9 @@ public class SuperMegaCrazyKillerBoss extends BossEnemy {
 
     /** Benda di altar yang bisa ditepis: lilin (cepat & rendah), cawan (memantul tinggi), lonceng (berat). */
     public enum PropType {
-        CANDLE(330f, 220f, 0.50f, 18f, 40f, 12, -98f),
-        CHALICE(260f, 380f, 0.62f, 22f, 34f, 14, 72f),
-        BELL(190f, 260f, 0.28f, 34f, 40f, 22, 104f);
+        CANDLE(330f, 220f, 0.50f, 28f, 52f, 12, -98f),
+        CHALICE(260f, 380f, 0.62f, 34f, 46f, 14, 72f),
+        BELL(190f, 260f, 0.28f, 48f, 54f, 22, 104f);
 
         public final float vx, vy, bounce, w, h, slotX;
         public final int damage;
@@ -197,14 +197,14 @@ public class SuperMegaCrazyKillerBoss extends BossEnemy {
 
         BossPhase nap = new BossPhase("Nap Time", 1.0f, still, 1.1f, 1.6f)
                 .add(LASER_HUNT, laser1, 3, 0f, 9999f)
-                .add(TAIL_SWEEP, tail, 3, 0f, 380f)
+                .add(TAIL_SWEEP, tail, 3, 0f, 480f)
                 .add(SWAT, swat1, 3, 120f, 9999f)
                 .add(YAWN, yawn3, 2, 0f, 9999f)
                 .add(STARE, stare, 2, 0f, 9999f)
                 .add(GROOM, groom, 2, 0f, 9999f);
         BossPhase zoomies = new BossPhase("Zoomies", 1.1f, still, 0.9f, 1.3f)
                 .add(LASER_HUNT, laser2, 3, 0f, 9999f)
-                .add(TAIL_SWEEP, tail, 3, 0f, 380f)
+                .add(TAIL_SWEEP, tail, 3, 0f, 480f)
                 .add(SWAT, swat2, 3, 120f, 9999f)
                 .add(YAWN, yawn3, 2, 0f, 9999f)
                 .add(STARE, stare, 2, 0f, 9999f)
@@ -214,7 +214,7 @@ public class SuperMegaCrazyKillerBoss extends BossEnemy {
                 .add(GROOM, groom, 1, 0f, 9999f);
         BossPhase zeroMercy = new BossPhase("Nine Lives, Zero Mercy", 1.2f, still, 0.7f, 1.0f)
                 .add(LASER_HUNT, laser3, 3, 0f, 9999f)
-                .add(TAIL_SWEEP, tailDouble, 3, 0f, 420f)
+                .add(TAIL_SWEEP, tailDouble, 3, 0f, 520f)
                 .add(SWAT, swat3, 3, 120f, 9999f)
                 .add(YAWN, yawn4, 2, 0f, 9999f)
                 .add(STARE, stare, 2, 0f, 9999f)
