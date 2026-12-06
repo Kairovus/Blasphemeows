@@ -2,6 +2,7 @@ package com.Blasphemeows.enemy.ai;
 
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -63,6 +64,7 @@ public class SummonAction implements EnemyActionStrategy {
         if (!done && timer >= windup) {
             done = true;
             self.setTelegraphing(false);
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_SUMMON);
             float cx = self.getX() + self.getWidth() / 2f;
             for (int i = 0; i < perCast && alive() < maxAlive; i++) {
                 float offset = (i % 2 == 0 ? -1f : 1f) * spread * (1 + i / 2);

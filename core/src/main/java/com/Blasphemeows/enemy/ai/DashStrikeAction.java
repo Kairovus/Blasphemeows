@@ -3,6 +3,7 @@ package com.Blasphemeows.enemy.ai;
 import com.Blasphemeows.combat.Hitbox;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /** Dash serang: telegraph singkat, melesat lurus ke arah pemain dengan hitbox di depan, lalu recovery. */
 public class DashStrikeAction implements EnemyActionStrategy {
@@ -16,6 +17,7 @@ public class DashStrikeAction implements EnemyActionStrategy {
     private final float cooldown;
     private final float hitboxWidth;
     private final float hitboxHeight;
+    private boolean dashSoundPlayed;
 
     public DashStrikeAction(float minRange, float maxRange, float speed, float damage,
                             float windup, float dashTime, float recovery, float cooldown,
@@ -45,6 +47,7 @@ public class DashStrikeAction implements EnemyActionStrategy {
 
     @Override
     public void begin(Enemy self, Player target) {
+        dashSoundPlayed = false;
         self.lockFacing(true);
         self.setTelegraphing(true);
         self.startAttackHitbox(new Hitbox(self.getX(), self.getY(), hitboxWidth, hitboxHeight,
@@ -59,6 +62,10 @@ public class DashStrikeAction implements EnemyActionStrategy {
         Hitbox.Phase phase = hb.getCurrentPhase();
         self.setTelegraphing(phase == Hitbox.Phase.STARTUP);
         if (phase == Hitbox.Phase.ACTIVE) {
+            if (!dashSoundPlayed) {
+                dashSoundPlayed = true;
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_DASH);
+            }
             self.moveX((self.isFacingRight() ? 1f : -1f) * speed * delta);
         }
         return false;

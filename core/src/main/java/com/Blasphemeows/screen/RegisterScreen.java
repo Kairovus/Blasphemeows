@@ -4,6 +4,7 @@ import com.Blasphemeows.Main;
 import com.Blasphemeows.core.SaveManager;
 import com.Blasphemeows.net.ApiClient;
 import com.Blasphemeows.net.AuthSession;
+import com.Blasphemeows.systems.AudioManager;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.scenes.scene2d.Actor;
@@ -82,6 +83,7 @@ public class RegisterScreen extends BaseMenuScreen {
         registerButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
                 attemptRegister();
             }
         });
@@ -89,6 +91,7 @@ public class RegisterScreen extends BaseMenuScreen {
         backButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_BACK);
                 game.showLoginScreen(null);
             }
         });

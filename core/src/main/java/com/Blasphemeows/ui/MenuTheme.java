@@ -43,6 +43,10 @@ public final class MenuTheme implements Disposable {
 
     private static final String FONT_PATH = "ui/Saltblackcombat-Regular.ttf";
     private static final String LOGO_PATH = "ui/blasphemeows_logo.jpg";
+    private static final String HUD_HEALTHBAR_PATH = "ui/hud_healthbar.png";
+    private static final String HUD_VIAL_PATH = "ui/hud_vial.png";
+    private static final String HUD_BOSSBAR_PATH = "ui/hud_bossbar.png";
+    private static final String HUD_SCORE_PANEL_PATH = "ui/hud_score_panel.png";
 
     private final BitmapFont menuItemFont;
     private final BitmapFont popupItemFont;
@@ -50,9 +54,15 @@ public final class MenuTheme implements Disposable {
     private final BitmapFont connectivityFont;
     private final BitmapFont infoFont;
     private final BitmapFont smallFont;
+    private final BitmapFont hudNumberFont;
+    private final BitmapFont scoreFont;
     private final boolean ownsFonts;
 
     private final Texture logoTexture;
+    private final Texture hudHealthBarTexture;
+    private final Texture hudVialTexture;
+    private final Texture hudBossBarTexture;
+    private final Texture hudScorePanelTexture;
     private final Texture pixelTexture;
     private final TextureRegionDrawable whitePixelDrawable;
     private final Texture popupPanelTexture;
@@ -73,6 +83,8 @@ public final class MenuTheme implements Disposable {
                 connectivityFont = generateFont(generator, 18, 0.6f);
                 infoFont = generateFont(generator, 17, 0.6f);
                 smallFont = generateFont(generator, 15, 0.6f);
+                hudNumberFont = generateFont(generator, 15, 0.55f);
+                scoreFont = generateFont(generator, 28, 0.8f);
             } finally {
                 generator.dispose();
             }
@@ -84,16 +96,16 @@ public final class MenuTheme implements Disposable {
             connectivityFont = fallback;
             infoFont = fallback;
             smallFont = fallback;
+            hudNumberFont = fallback;
+            scoreFont = fallback;
             ownsFonts = false;
         }
 
-        FileHandle logoFile = Gdx.files != null ? Gdx.files.internal(LOGO_PATH) : null;
-        if (logoFile != null && logoFile.exists()) {
-            logoTexture = new Texture(logoFile);
-            logoTexture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
-        } else {
-            logoTexture = null;
-        }
+        logoTexture = loadLinearTexture(LOGO_PATH);
+        hudHealthBarTexture = loadLinearTexture(HUD_HEALTHBAR_PATH);
+        hudVialTexture = loadLinearTexture(HUD_VIAL_PATH);
+        hudBossBarTexture = loadLinearTexture(HUD_BOSSBAR_PATH);
+        hudScorePanelTexture = loadLinearTexture(HUD_SCORE_PANEL_PATH);
 
         Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
         pixmap.setColor(Color.WHITE);
@@ -106,6 +118,16 @@ public final class MenuTheme implements Disposable {
         fieldLineTexture = createUnderlineTexture(new Color(0.29f, 0.275f, 0.25f, 1f));
         fieldFocusedLineTexture = createUnderlineTexture(BONE_TEXT);
         fieldDisabledLineTexture = createUnderlineTexture(new Color(0.15f, 0.14f, 0.13f, 1f));
+    }
+
+    private static Texture loadLinearTexture(String path) {
+        FileHandle file = Gdx.files != null ? Gdx.files.internal(path) : null;
+        if (file != null && file.exists()) {
+            Texture texture = new Texture(file);
+            texture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+            return texture;
+        }
+        return null;
     }
 
     private static BitmapFont generateFont(FreeTypeFontGenerator generator, int size, float borderWidth) {
@@ -244,8 +266,32 @@ public final class MenuTheme implements Disposable {
         return smallFont;
     }
 
+    public BitmapFont getHudNumberFont() {
+        return hudNumberFont;
+    }
+
+    public BitmapFont getScoreFont() {
+        return scoreFont;
+    }
+
     public Texture getLogoTexture() {
         return logoTexture;
+    }
+
+    public Texture getHudHealthBarTexture() {
+        return hudHealthBarTexture;
+    }
+
+    public Texture getHudVialTexture() {
+        return hudVialTexture;
+    }
+
+    public Texture getHudBossBarTexture() {
+        return hudBossBarTexture;
+    }
+
+    public Texture getHudScorePanelTexture() {
+        return hudScorePanelTexture;
     }
 
     public TextureRegionDrawable getWhitePixelDrawable() {
@@ -261,9 +307,23 @@ public final class MenuTheme implements Disposable {
             connectivityFont.dispose();
             infoFont.dispose();
             smallFont.dispose();
+            hudNumberFont.dispose();
+            scoreFont.dispose();
         }
         if (logoTexture != null) {
             logoTexture.dispose();
+        }
+        if (hudHealthBarTexture != null) {
+            hudHealthBarTexture.dispose();
+        }
+        if (hudVialTexture != null) {
+            hudVialTexture.dispose();
+        }
+        if (hudBossBarTexture != null) {
+            hudBossBarTexture.dispose();
+        }
+        if (hudScorePanelTexture != null) {
+            hudScorePanelTexture.dispose();
         }
         pixelTexture.dispose();
         popupPanelTexture.dispose();

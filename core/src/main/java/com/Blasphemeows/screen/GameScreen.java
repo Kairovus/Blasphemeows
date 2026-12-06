@@ -5,6 +5,7 @@ import com.Blasphemeows.combat.Hitbox;
 import com.Blasphemeows.combat.Projectile;
 import com.Blasphemeows.combat.SwordAttackStrategy;
 import com.Blasphemeows.command.InputHandler;
+import com.Blasphemeows.command.KeyBindings;
 import com.Blasphemeows.core.Checkpoint;
 import com.Blasphemeows.core.GameManager;
 import com.Blasphemeows.core.SaveData;
@@ -52,7 +53,10 @@ import com.Blasphemeows.state.PlayerState;
 import com.Blasphemeows.state.RootedState;
 import com.Blasphemeows.state.SeismicSlamState;
 import com.Blasphemeows.systems.AssetManager;
+import com.Blasphemeows.systems.AudioManager;
 import com.Blasphemeows.systems.ProjectileSprites;
+import com.Blasphemeows.ui.AudioSettingsPopup;
+import com.Blasphemeows.ui.ControlsPopup;
 import com.Blasphemeows.ui.MenuTheme;
 import com.Blasphemeows.ui.NotificationPopup;
 import com.Blasphemeows.world.ArenaMapManager;
@@ -69,9 +73,11 @@ import com.badlogic.gdx.ScreenAdapter;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.Animation;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
@@ -124,7 +130,14 @@ public class GameScreen extends ScreenAdapter {
     private final Stage pauseStage;
     private final Stage checkpointStage;
     private final Stage upgradeStage;
+    private final Stage controlsStage;
+    private final ControlsPopup controlsPopup;
+    private final Stage audioStage;
+    private final AudioSettingsPopup audioSettingsPopup;
     private boolean checkpointPopupOpen = false;
+    private boolean controlsPopupOpen = false;
+    private boolean audioPopupOpen = false;
+    private final GlyphLayout hudLayout = new GlyphLayout();
 
     private Label upgradePointsLabel;
     private TextButton vitalityBtn;
@@ -233,20 +246,24 @@ public class GameScreen extends ScreenAdapter {
         @Override
         public void onBossAwakened(BossEnemy boss) {
             showBossBanner(boss.getName().toUpperCase());
-            player.getAttributes().notifyCombatLog(boss.getName() + " awakens!");
+            player.getAttributes().notifyCombatLog(boss.getName());
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.BOSS_AWAKEN);
+            AudioManager.getInstance().playBossMusic(boss, GameManager.getInstance().getCurrentRegion());
         }
 
         @Override
         public void onBossPhaseChanged(BossEnemy boss, int phaseNumber, String phaseName) {
             if (phaseNumber > 1) {
                 showBossBanner(phaseName);
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.BOSS_PHASE_SHIFT);
             }
-            player.getAttributes().notifyCombatLog(boss.getName() + " - " + phaseName);
+            player.getAttributes().notifyCombatLog(phaseName);
         }
 
         @Override
         public void onBossStaggered(BossEnemy boss) {
-            player.getAttributes().notifyCombatLog(boss.getName() + " is staggered! Strike now!");
+            player.getAttributes().notifyCombatLog("Boss Staggered");
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.BOSS_STAGGER);
         }
 
         @Override
@@ -269,8 +286,20 @@ public class GameScreen extends ScreenAdapter {
     private static final float DEFAULT_ARENA_MIN_X = 0f;
     private static final float DEFAULT_ARENA_MAX_X = 1600f;
 
+    private static final class HudLogEntry {
+        String text;
+        final Color color;
+        float timer;
+
+        HudLogEntry(String text, Color color, float timer) {
+            this.text = text;
+            this.color = new Color(color);
+            this.timer = timer;
+        }
+    }
+
     private Checkpoint lastActivatedCheckpoint;
-    private final List<String> recentLogs = new ArrayList<String>();
+    private final List<HudLogEntry> hudCombatLogs = new ArrayList<HudLogEntry>();
     private final float groundY = 80f;
     private float activeGroundY = 80f;
 
@@ -299,10 +328,7 @@ public class GameScreen extends ScreenAdapter {
             @Override
             public void onCombatLog(String message) {
                 super.onCombatLog(message);
-                recentLogs.add(message);
-                if (recentLogs.size() > 7) {
-                    recentLogs.remove(0);
-                }
+                pushHudCombatLog(message);
             }
 
             @Override
@@ -328,6 +354,29 @@ public class GameScreen extends ScreenAdapter {
         this.pauseStage = buildPauseStage();
         this.checkpointStage = new Stage(new ScreenViewport(), batch);
         this.upgradeStage = buildUpgradeStage();
+        this.controlsStage = new Stage(new ScreenViewport(), batch);
+        this.controlsPopup = new ControlsPopup(theme, controlsStage, new Runnable() {
+            @Override
+            public void run() {
+                controlsPopupOpen = false;
+                controlsPopup.setVisible(false);
+                syncInputProcessor();
+            }
+        });
+        this.controlsPopup.setVisible(false);
+        this.controlsStage.addActor(this.controlsPopup.getRoot());
+
+        this.audioStage = new Stage(new ScreenViewport(), batch);
+        this.audioSettingsPopup = new AudioSettingsPopup(theme, new Runnable() {
+            @Override
+            public void run() {
+                audioPopupOpen = false;
+                audioSettingsPopup.setVisible(false);
+                syncInputProcessor();
+            }
+        });
+        this.audioSettingsPopup.setVisible(false);
+        this.audioStage.addActor(this.audioSettingsPopup.getRoot());
 
         boolean loaded = continueSave && SaveManager.getInstance().loadGame(player);
         if (loaded) {
@@ -345,14 +394,13 @@ public class GameScreen extends ScreenAdapter {
                 savedRegion = GameManager.Region.valueOf(savedRegionName);
             } catch (IllegalArgumentException | NullPointerException e) {
                 invalidSavedRegion = true;
-                player.getAttributes().notifyCombatLog("Saved checkpoint was invalid; loaded the Main Hub instead.");
+                player.getAttributes().notifyCombatLog("Save Reset - Hub");
             }
             GameManager.Region lastRegion = null;
             try {
                 lastRegion = GameManager.Region.valueOf(save.lastCheckpointRegion);
             } catch (IllegalArgumentException | NullPointerException e) {
-                player.getAttributes()
-                        .notifyCombatLog("Saved regional checkpoint was invalid; travel history was cleared.");
+                player.getAttributes().notifyCombatLog("Checkpoint Reset");
             }
             if (lastRegion != null && lastRegion != GameManager.Region.TUTORIAL_HUB) {
                 Checkpoint restored = new Checkpoint(
@@ -451,6 +499,7 @@ public class GameScreen extends ScreenAdapter {
             public void enter(InputEvent event, float x, float y, int pointer, Actor fromActor) {
                 if (!button.isDisabled()) {
                     marker.setVisible(true);
+                    AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_HOVER);
                 }
             }
 
@@ -488,6 +537,8 @@ public class GameScreen extends ScreenAdapter {
         TextButton.TextButtonStyle btnStyle = theme.createFloatingPopupButtonStyle();
         TextButton resumeBtn = createFloatingPopupButton("Resume", btnStyle);
         TextButton saveBtn = createFloatingPopupButton("Save Progress", btnStyle);
+        TextButton controlsBtn = createFloatingPopupButton("Controls", btnStyle);
+        TextButton audioBtn = createFloatingPopupButton("Audio", btnStyle);
         TextButton menuBtn = createFloatingPopupButton("Save & Main Menu", btnStyle);
 
         Label hint = new Label("ESC - Resume", theme.createLabelStyle(theme.getSmallFont(), MenuTheme.MUTED_TEXT));
@@ -498,6 +549,8 @@ public class GameScreen extends ScreenAdapter {
         panel.add(divider).colspan(2).width(290f).height(2f).left().padBottom(16f).row();
         addFloatingPopupRow(panel, resumeBtn, 12f);
         addFloatingPopupRow(panel, saveBtn, 12f);
+        addFloatingPopupRow(panel, controlsBtn, 12f);
+        addFloatingPopupRow(panel, audioBtn, 12f);
         addFloatingPopupRow(panel, menuBtn, 14f);
         panel.add(hint).colspan(2).left().row();
 
@@ -506,6 +559,7 @@ public class GameScreen extends ScreenAdapter {
         resumeBtn.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_BACK);
                 setPaused(false);
             }
         });
@@ -513,15 +567,37 @@ public class GameScreen extends ScreenAdapter {
         saveBtn.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
                 SaveManager.getInstance().saveGame(player, null);
                 notificationPopup.show("PROGRESS SAVED", "Local save updated", Color.LIME);
                 setPaused(false);
             }
         });
 
+        controlsBtn.addListener(new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
+                controlsPopupOpen = true;
+                controlsPopup.setVisible(true);
+                syncInputProcessor();
+            }
+        });
+
+        audioBtn.addListener(new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
+                audioPopupOpen = true;
+                audioSettingsPopup.setVisible(true);
+                syncInputProcessor();
+            }
+        });
+
         menuBtn.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_BACK);
                 SaveManager.getInstance().saveGame(player, null);
                 ScoreTracker.getInstance().finalizeRunScore();
                 setPaused(false);
@@ -595,6 +671,7 @@ public class GameScreen extends ScreenAdapter {
         closeBtn.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_BACK);
                 if (upgradeStation != null) {
                     upgradeStation.closeMenu();
                     syncInputProcessor();
@@ -666,6 +743,7 @@ public class GameScreen extends ScreenAdapter {
 
     private void applyStatUpgrade(AttributeType type) {
         if (upgradeStation != null && upgradeStation.upgrade(player, type)) {
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.STAT_UPGRADE);
             SaveManager.getInstance().saveGame(player, null);
             refreshUpgradePopup();
         }
@@ -673,7 +751,13 @@ public class GameScreen extends ScreenAdapter {
 
     private void syncInputProcessor() {
         if (paused) {
-            Gdx.input.setInputProcessor(checkpointPopupOpen ? checkpointStage : pauseStage);
+            if (controlsPopupOpen) {
+                Gdx.input.setInputProcessor(controlsStage);
+            } else if (audioPopupOpen) {
+                Gdx.input.setInputProcessor(audioStage);
+            } else {
+                Gdx.input.setInputProcessor(checkpointPopupOpen ? checkpointStage : pauseStage);
+            }
         } else if (upgradeStation != null && upgradeStation.isMenuOpen()) {
             Gdx.input.setInputProcessor(upgradeStage);
         } else {
@@ -683,6 +767,13 @@ public class GameScreen extends ScreenAdapter {
 
     private void setPaused(boolean paused) {
         this.paused = paused;
+        if (!paused) {
+            controlsPopupOpen = false;
+            controlsPopup.setVisible(false);
+            audioPopupOpen = false;
+            audioSettingsPopup.setVisible(false);
+        }
+        AudioManager.getInstance().setMusicDucked(paused);
         syncInputProcessor();
     }
 
@@ -693,9 +784,12 @@ public class GameScreen extends ScreenAdapter {
 
     @Override
     public void hide() {
+        AudioManager.getInstance().setMusicDucked(false);
         if (Gdx.input.getInputProcessor() == pauseStage
                 || Gdx.input.getInputProcessor() == checkpointStage
-                || Gdx.input.getInputProcessor() == upgradeStage) {
+                || Gdx.input.getInputProcessor() == upgradeStage
+                || Gdx.input.getInputProcessor() == controlsStage
+                || Gdx.input.getInputProcessor() == audioStage) {
             Gdx.input.setInputProcessor(null);
         }
     }
@@ -709,6 +803,8 @@ public class GameScreen extends ScreenAdapter {
         pauseStage.getViewport().update(width, height, true);
         checkpointStage.getViewport().update(width, height, true);
         upgradeStage.getViewport().update(width, height, true);
+        controlsStage.getViewport().update(width, height, true);
+        audioStage.getViewport().update(width, height, true);
         if (player != null)
             snapCameraToPlayer();
     }
@@ -756,6 +852,7 @@ public class GameScreen extends ScreenAdapter {
 
         snapCameraToPlayer();
         syncInputProcessor();
+        AudioManager.getInstance().playRegionMusic(region);
         player.getAttributes().notifyCombatLog("Entered: " + region.getDisplayName());
     }
 
@@ -920,6 +1017,7 @@ public class GameScreen extends ScreenAdapter {
         // 1. Checkpoint interaction
         for (Checkpoint cp : activeCheckpoints) {
             if (cp.isPlayerNearby(px, py)) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
                 showCheckpointOptions(cp);
                 return;
             }
@@ -927,6 +1025,7 @@ public class GameScreen extends ScreenAdapter {
 
         // 2. Upgrade Altar interaction
         if (upgradeStation != null && upgradeStation.isPlayerNearby(px, py)) {
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
             upgradeStation.toggleMenu();
             if (upgradeStation.isMenuOpen()) {
                 refreshUpgradePopup();
@@ -938,10 +1037,10 @@ public class GameScreen extends ScreenAdapter {
         // 3. Target Practice dummy mode toggle
         if (hubTrainingDummy != null && Math.abs(px - hubTrainingDummy.getX()) < 65f
                 && Math.abs(py - hubTrainingDummy.getY()) < 65f) {
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
             hubTrainingDummy.toggleMode();
-            player.getAttributes().notifyCombatLog("Target Practice Mode: " +
-                    (hubTrainingDummy.isAggressiveMode() ? "AGGRESSIVE (Will Strike Back)"
-                            : "PASSIVE (Training Dummy)"));
+            player.getAttributes().notifyCombatLog(
+                    hubTrainingDummy.isAggressiveMode() ? "Practice - Aggressive" : "Practice - Passive");
             return;
         }
 
@@ -958,10 +1057,11 @@ public class GameScreen extends ScreenAdapter {
         for (RegionPortal portal : activePortals) {
             if (portal.isPlayerNearby(px, py)) {
                 if (portal.isLocked()) {
-                    player.getAttributes()
-                            .notifyCombatLog(portal.getLabel() + " is sealed! Clear all 3 branch regions first.");
+                    AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_BACK);
+                    player.getAttributes().notifyCombatLog("Locked - " + portal.getLabel());
                     return;
                 }
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.PORTAL_ENTER);
                 setRegion(portal.getDestination());
                 return;
             }
@@ -1054,6 +1154,7 @@ public class GameScreen extends ScreenAdapter {
         cancelBtn.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_BACK);
                 closeCheckpointPopup();
             }
         });
@@ -1069,11 +1170,12 @@ public class GameScreen extends ScreenAdapter {
     }
 
     private void saveAtCheckpoint(Checkpoint checkpoint) {
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.CHECKPOINT_ACTIVATE);
         if (checkpoint.getRegion() == GameManager.Region.TUTORIAL_HUB) {
             checkpoint.setActivated(true);
             player.getAttributes().restoreFullHealthAndStamina();
             SaveManager.getInstance().saveGame(player, checkpoint);
-            player.getAttributes().notifyCombatLog("Sanctuary restored & saved.");
+            player.getAttributes().notifyCombatLog("Saved - Sanctuary");
             notificationPopup.show("SANCTUARY RESTORED", "HP, Stamina & Flasks Replenished", Color.GOLD);
         } else {
             lastActivatedCheckpoint = checkpoint;
@@ -1081,30 +1183,32 @@ public class GameScreen extends ScreenAdapter {
             notificationPopup.showCheckpointActivated(checkpoint.getName());
         }
 
-        submitRunScore("Checkpoint saved");
+        submitRunScore("Checkpoint");
     }
 
     private void teleportToLastCheckpoint() {
         if (lastActivatedCheckpoint == null) {
             return;
         }
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.PORTAL_ENTER);
         SaveManager.getInstance().saveGame(player, null);
         String targetName = lastActivatedCheckpoint.getName();
         setRegion(lastActivatedCheckpoint.getRegion());
         player.setX(lastActivatedCheckpoint.getRespawnX());
         player.setY(lastActivatedCheckpoint.getRespawnY());
         snapCameraToPlayer();
-        player.getAttributes().notifyCombatLog("Warped to last checkpoint: " + targetName);
+        player.getAttributes().notifyCombatLog("Warped - " + targetName);
         notificationPopup.show("CHECKPOINT TRAVEL", targetName, Color.GOLD);
     }
 
     private void teleportToMainHubCheckpoint() {
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.PORTAL_ENTER);
         SaveManager.getInstance().saveGame(player, null);
         setRegion(GameManager.Region.TUTORIAL_HUB);
         player.setX(hubMapManager.getCheckpointSpawnX());
         player.setY(hubMapManager.getCheckpointSpawnY());
         snapCameraToPlayer();
-        player.getAttributes().notifyCombatLog("Warped to the Main Hub checkpoint.");
+        player.getAttributes().notifyCombatLog("Warped - Main Hub");
         notificationPopup.show("CHECKPOINT TRAVEL", "Main Hub Checkpoint", Color.GOLD);
     }
 
@@ -1147,14 +1251,23 @@ public class GameScreen extends ScreenAdapter {
     @Override
     public void render(float delta) {
         if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
-            if (checkpointPopupOpen) {
+            if (controlsPopupOpen) {
+                controlsPopup.handleEscape();
+                return;
+            } else if (audioPopupOpen) {
+                audioSettingsPopup.handleEscape();
+                return;
+            } else if (checkpointPopupOpen) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_BACK);
                 closeCheckpointPopup();
                 return;
             } else if (upgradeStation != null && upgradeStation.isMenuOpen()) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_BACK);
                 upgradeStation.closeMenu();
                 syncInputProcessor();
                 return;
             } else {
+                AudioManager.getInstance().playSfx(paused ? AudioManager.SoundEffect.UI_BACK : AudioManager.SoundEffect.UI_CLICK);
                 setPaused(!paused);
                 return;
             }
@@ -1167,11 +1280,17 @@ public class GameScreen extends ScreenAdapter {
 
         renderWorld(delta);
         renderHUD();
-        notificationPopup.render(shapeRenderer, batch, skin.getFont("subtitle"), font, uiCamera);
+        notificationPopup.render(shapeRenderer, batch, theme.getPopupItemFont(), theme.getInfoFont(), uiCamera);
 
         if (paused) {
             drawModalScrim(0.78f);
-            if (checkpointPopupOpen) {
+            if (controlsPopupOpen) {
+                controlsStage.act(delta);
+                controlsStage.draw();
+            } else if (audioPopupOpen) {
+                audioStage.act(delta);
+                audioStage.draw();
+            } else if (checkpointPopupOpen) {
                 checkpointStage.act(delta);
                 checkpointStage.draw();
             } else {
@@ -1189,6 +1308,7 @@ public class GameScreen extends ScreenAdapter {
     private void updateWorld(float delta) {
         // Clamp large frame spikes (e.g. window drag / pause) to prevent collision tunneling
         delta = Math.min(delta, 0.05f);
+        updateHudCombatLogs(delta);
         handleDebugKeys();
 
         if (player.getAttributes().isDead()) {
@@ -1281,12 +1401,15 @@ public class GameScreen extends ScreenAdapter {
                     rootNodeBursts.add(new float[] { enemy.getX() + enemy.getWidth() / 2f, enemy.getY(), 0f });
                 }
                 if (enemy.awardsReward()) {
+                    if (!(enemy instanceof BossEnemy)) {
+                        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_DEATH);
+                    }
                     int xpEarned = enemy.getXpReward();
                     player.getAttributes().addXP(xpEarned);
                     ScoreTracker.getInstance().addKill(enemy);
                     SaveManager.getInstance().saveGame(player, null);
-                    player.getAttributes().notifyCombatLog("Defeated " + enemy.getName() + "! (+" + xpEarned
-                            + " XP, +" + enemy.getScoreType().getPoints() + " score)");
+                    player.getAttributes().notifyCombatLog(
+                            "Killed " + enemy.getName() + " +" + enemy.getScoreType().getPoints());
                 }
                 activeEnemies.remove(i);
             }
@@ -1325,6 +1448,7 @@ public class GameScreen extends ScreenAdapter {
 
             if (!proj.isActive()) {
                 if (proj.getType() == Projectile.Type.MOLTEN_SLAG) {
+                    AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_EXPLODE);
                     slagImpacts.add(new float[] { proj.getX() + proj.getWidth() / 2f,
                             Math.max(proj.getY() + proj.getHeight() / 2f, activeGroundY + 16f), 0f });
                 }
@@ -1630,87 +1754,87 @@ public class GameScreen extends ScreenAdapter {
         }
         shapeRenderer.end();
 
-        // World Labels & Prompts
+        // World Prompts (Interactables only, Saltblack Combat font; debug boxes only in F12 debug mode)
         batch.setProjectionMatrix(worldCamera.combined);
         batch.begin();
+        BitmapFont promptFont = theme.getSmallFont();
+        String interactKey = KeyBindings.getInstance().getKeyLabel(KeyBindings.Action.INTERACT);
 
         for (Checkpoint cp : activeCheckpoints) {
-            font.setColor(cp.isActivated() ? Color.GOLD : Color.LIGHT_GRAY);
-            font.draw(batch, cp.getName(), cp.getX() - 25f, cp.getY() + cp.getHeight() + 22f);
             if (cp.isPlayerNearby(player.getX(), player.getY())) {
-                font.setColor(Color.GOLD);
-                font.draw(batch, "[F / ENTER] Checkpoint Options", cp.getX() - 65f, cp.getY() + cp.getHeight() + 40f);
+                drawWorldPrompt(promptFont, "[" + interactKey + "] Checkpoint",
+                        cp.getX() + cp.getWidth() * 0.5f, cp.getY() + cp.getHeight() + 34f, MenuTheme.CONN_CHECKING);
             }
         }
 
-        if (upgradeStation != null) {
-            font.setColor(Color.GREEN);
-            font.draw(batch, "Upgrade Altar", upgradeStation.getX() - 10f,
-                    upgradeStation.getY() + upgradeStation.getHeight() + 22f);
-            if (upgradeStation.isPlayerNearby(player.getX(), player.getY())) {
-                font.setColor(Color.GOLD);
-                font.draw(batch, upgradeStation.getPromptText(), upgradeStation.getX() - 50f,
-                        upgradeStation.getY() + upgradeStation.getHeight() + 40f);
-            }
+        if (upgradeStation != null && upgradeStation.isPlayerNearby(player.getX(), player.getY())) {
+            drawWorldPrompt(promptFont, upgradeStation.getPromptText(),
+                    upgradeStation.getX() + upgradeStation.getWidth() * 0.5f,
+                    upgradeStation.getY() + upgradeStation.getHeight() + 34f, MenuTheme.CONN_CHECKING);
         }
 
-        int stationIndex = 0;
         for (WeaponStation ws : activeWeaponStations) {
-            font.setColor(Color.SKY);
-            font.draw(batch, ws.getWeaponStrategy().getWeaponName(), ws.getX() - 30f,
-                    ws.getY() + ws.getHeight() + 22f + (stationIndex % 3) * 16f);
             if (ws.isPlayerNearby(player.getX(), player.getY())) {
-                font.setColor(Color.GOLD);
-                font.draw(batch, ws.getPromptText(), ws.getX() - 50f, ws.getY() + ws.getHeight() + 74f);
+                drawWorldPrompt(promptFont, ws.getPromptText(),
+                        ws.getX() + ws.getWidth() * 0.5f,
+                        ws.getY() + ws.getHeight() + 34f, MenuTheme.CONN_CHECKING);
             }
-            stationIndex++;
         }
 
-        if (hubTrainingDummy != null) {
-            font.setColor(Color.YELLOW);
-            String modeStr = hubTrainingDummy.isAggressiveMode() ? "Aggressive Mode" : "Passive Mode";
-            font.draw(batch, "Target Practice (" + modeStr + ")", hubTrainingDummy.getX() - 35f,
-                    hubTrainingDummy.getY() + hubTrainingDummy.getHeight() + 40f);
-            if (Math.abs(player.getX() - hubTrainingDummy.getX()) < 65f
-                    && Math.abs(player.getY() - hubTrainingDummy.getY()) < 65f) {
-                font.setColor(Color.GOLD);
-                font.draw(batch, "[F / ENTER] Toggle Practice Mode", hubTrainingDummy.getX() - 50f,
-                        hubTrainingDummy.getY() + hubTrainingDummy.getHeight() + 58f);
-            }
+        if (hubTrainingDummy != null && Math.abs(player.getX() - hubTrainingDummy.getX()) < 65f
+                && Math.abs(player.getY() - hubTrainingDummy.getY()) < 65f) {
+            drawWorldPrompt(promptFont, "[" + interactKey + "] Practice Mode",
+                    hubTrainingDummy.getX() + hubTrainingDummy.getWidth() * 0.5f,
+                    hubTrainingDummy.getY() + hubTrainingDummy.getHeight() + 34f, MenuTheme.CONN_CHECKING);
         }
 
         for (RegionPortal portal : activePortals) {
-            font.setColor(portal.isLocked() ? Color.LIGHT_GRAY : portal.getColor());
-            font.draw(batch, portal.getLabel(), portal.getX() - 15f, portal.getY() + portal.getHeight() + 24f);
             if (portal.isPlayerNearby(player.getX(), player.getY())) {
-                font.setColor(Color.GOLD);
-                font.draw(batch, portal.getPromptText(), portal.getX() - 55f, portal.getY() + portal.getHeight() + 44f);
+                drawWorldPrompt(promptFont, portal.getPromptText(),
+                        portal.getX() + portal.getWidth() * 0.5f,
+                        portal.getY() + portal.getHeight() + 34f,
+                        portal.isLocked() ? MenuTheme.CONN_RED : MenuTheme.CONN_CHECKING);
             }
         }
 
-        for (Enemy enemy : activeEnemies) {
-            if (enemy.isAlive()) {
-                font.setColor(Color.ORANGE);
-                font.draw(batch, "[HURTBOX " + (int) enemy.getWidth() + "x" + (int) enemy.getHeight() + "]",
-                        enemy.getX() - 12f, enemy.getY() + enemy.getHeight() + 18f);
+        if (debugRender) {
+            for (Enemy enemy : activeEnemies) {
+                if (enemy.isAlive()) {
+                    font.setColor(Color.ORANGE);
+                    font.draw(batch, "[HURTBOX " + (int) enemy.getWidth() + "x" + (int) enemy.getHeight() + "]",
+                            enemy.getX() - 12f, enemy.getY() + enemy.getHeight() + 18f);
 
-                Hitbox ehb = enemy.getCurrentAttackHitbox();
-                if (ehb != null && !ehb.isFinished()) {
-                    font.setColor(ehb.getDebugColor());
-                    font.draw(batch, "[ENEMY ATK: " + ehb.getCurrentPhase() + "]",
-                            ehb.getX() - 15f, ehb.getY() + ehb.getHeight() + 16f);
+                    Hitbox ehb = enemy.getCurrentAttackHitbox();
+                    if (ehb != null && !ehb.isFinished()) {
+                        font.setColor(ehb.getDebugColor());
+                        font.draw(batch, "[ENEMY ATK: " + ehb.getCurrentPhase() + "]",
+                                ehb.getX() - 15f, ehb.getY() + ehb.getHeight() + 16f);
+                    }
+                }
+            }
+
+            for (Hitbox hb : player.getActiveHitboxes()) {
+                if (!hb.isFinished()) {
+                    font.setColor(hb.getDebugColor());
+                    font.draw(batch, "[PL ATK: " + hb.getCurrentPhase() + "]",
+                            hb.getX() - 10f, hb.getY() + hb.getHeight() + 16f);
                 }
             }
         }
-
-        for (Hitbox hb : player.getActiveHitboxes()) {
-            if (!hb.isFinished()) {
-                font.setColor(hb.getDebugColor());
-                font.draw(batch, "[PL ATK: " + hb.getCurrentPhase() + "]",
-                        hb.getX() - 10f, hb.getY() + hb.getHeight() + 16f);
-            }
-        }
         batch.end();
+    }
+
+    private void drawWorldPrompt(BitmapFont promptFont, String text, float centerX, float y, Color color) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        hudLayout.setText(promptFont, text);
+        float drawX = centerX - hudLayout.width * 0.5f;
+        promptFont.setColor(0f, 0f, 0f, 0.85f);
+        promptFont.draw(batch, text, drawX + 1f, y - 1f);
+        promptFont.setColor(color);
+        promptFont.draw(batch, text, drawX, y);
+        promptFont.setColor(Color.WHITE);
     }
 
     /** Menghitung waktu animasi per musuh; direset ke 0 setiap kali kunci animasinya berganti. */
@@ -2780,129 +2904,300 @@ public class GameScreen extends ScreenAdapter {
         batch.end();
     }
 
+    private void pushHudCombatLog(String message) {
+        if (message == null || message.isEmpty()) {
+            return;
+        }
+        if (message.startsWith("Killed ")) {
+            hudCombatLogs.add(new HudLogEntry(message, MenuTheme.BONE_HOVER, 4.5f));
+        } else if (message.startsWith("Stamina ")) {
+            addDeduplicatedLog(message, MenuTheme.CONN_RED, "Stamina ");
+            return;
+        } else if (message.startsWith("Equipped ")) {
+            addDeduplicatedLog(message, MenuTheme.CONN_CHECKING, "Equipped ");
+            return;
+        } else if (message.startsWith("+") && message.contains(" HP")) {
+            hudCombatLogs.add(new HudLogEntry(message, MenuTheme.CONN_GREEN, 4.5f));
+        } else if ("No Flasks".equals(message)) {
+            addDeduplicatedLog(message, MenuTheme.CONN_RED, "No Flasks");
+            return;
+        } else if ("HP Full".equals(message)) {
+            addDeduplicatedLog(message, MenuTheme.BONE_TEXT, "HP Full");
+            return;
+        } else {
+            return;
+        }
+        while (hudCombatLogs.size() > 5) {
+            hudCombatLogs.remove(0);
+        }
+    }
+
+    private void addDeduplicatedLog(String message, Color color, String prefix) {
+        if (!hudCombatLogs.isEmpty()) {
+            HudLogEntry last = hudCombatLogs.get(hudCombatLogs.size() - 1);
+            if (last.text.startsWith(prefix) && last.timer > 3.9f) {
+                last.text = message;
+                last.timer = 4.5f;
+                return;
+            }
+        }
+        hudCombatLogs.add(new HudLogEntry(message, color, 4.5f));
+        while (hudCombatLogs.size() > 5) {
+            hudCombatLogs.remove(0);
+        }
+    }
+
+    private void updateHudCombatLogs(float delta) {
+        for (int i = hudCombatLogs.size() - 1; i >= 0; i--) {
+            HudLogEntry entry = hudCombatLogs.get(i);
+            entry.timer -= delta;
+            if (entry.timer <= 0f) {
+                hudCombatLogs.remove(i);
+            }
+        }
+    }
+
+    private void drawShadowedText(BitmapFont targetFont, String text, float x, float y, Color color) {
+        targetFont.setColor(0f, 0f, 0f, 0.85f * color.a);
+        targetFont.draw(batch, text, x + 1f, y - 1f);
+        targetFont.setColor(color);
+        targetFont.draw(batch, text, x, y);
+        targetFont.setColor(Color.WHITE);
+    }
+
     private void renderHUD() {
         PlayerAttributes attr = player.getAttributes();
-        float barX = 20f;
-        float barY = uiCamera.viewportHeight - 40f;
 
+        // Top-left ornate Health & Stamina frame (812x201 -> 340x84)
+        float frameW = 340f;
+        float frameH = 84f;
+        float frameX = 16f;
+        float frameY = uiCamera.viewportHeight - frameH - 12f;
+        float scaleX = frameW / 812f;
+        float scaleY = frameH / 201f;
+
+        float hpLeft = frameX + 204f * scaleX;
+        float hpWidth = (721f - 204f) * scaleX;
+        float hpBottom = frameY + frameH - (112f * scaleY);
+        float hpHeight = (112f - 85f) * scaleY;
+        float hpRatio = Math.max(0f, Math.min(1f, (float) attr.getCurrentHP() / Math.max(1, attr.getMaxHP())));
+
+        float spLeft = frameX + 154f * scaleX;
+        float spWidth = (471f - 154f) * scaleX;
+        float spBottom = frameY + frameH - (153f * scaleY);
+        float spHeight = (153f - 136f) * scaleY;
+        float spRatio = Math.max(0f, Math.min(1f, attr.getCurrentStamina() / Math.max(1f, attr.getMaxStamina())));
+
+        // Bottom-center ornate Boss HP bar (1024x230 -> 540x121)
+        boolean showBossBar = activeBoss != null && activeBoss.isAwake() && activeBoss.isAlive();
+        float bossFrameW = 540f;
+        float bossFrameH = 121f;
+        float bossFrameX = (uiCamera.viewportWidth - bossFrameW) * 0.5f;
+        float bossFrameY = 16f;
+        float bossScaleX = bossFrameW / 1024f;
+        float bossScaleY = bossFrameH / 230f;
+        float bossSlotX = bossFrameX + 113f * bossScaleX;
+        float bossSlotW = (928f - 113f) * bossScaleX;
+        float bossSlotY = bossFrameY + bossFrameH - (170f * bossScaleY);
+        float bossSlotH = (170f - 133f) * bossScaleY;
+
+        // Bottom-right combat log bounding box
+        BitmapFont logFont = theme.getSmallFont();
+        float logPadX = 12f;
+        float logPadY = 8f;
+        float logRowHeight = 20f;
+        float logLineH = Math.max(12f, logFont.getCapHeight());
+        boolean hasLogs = !hudCombatLogs.isEmpty();
+        float logBoxW = 0f;
+        float logBoxH = 0f;
+        float logBoxX = 0f;
+        float logBoxY = 18f;
+        float logBoxAlpha = 0f;
+        if (hasLogs) {
+            float maxLogW = 0f;
+            for (int i = 0; i < hudCombatLogs.size(); i++) {
+                HudLogEntry entry = hudCombatLogs.get(i);
+                hudLayout.setText(logFont, entry.text);
+                if (hudLayout.width > maxLogW) {
+                    maxLogW = hudLayout.width;
+                }
+                float a = Math.max(0f, Math.min(1f, entry.timer));
+                if (a > logBoxAlpha) {
+                    logBoxAlpha = a;
+                }
+            }
+            logBoxW = maxLogW + (logPadX * 2f);
+            logBoxH = (logPadY * 2f) + ((hudCombatLogs.size() - 1) * logRowHeight) + logLineH;
+            logBoxX = uiCamera.viewportWidth - logBoxW - 16f;
+        }
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapeRenderer.setProjectionMatrix(uiCamera.combined);
         shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
 
-        shapeRenderer.setColor(Color.BLACK);
-        shapeRenderer.rect(barX, barY, 200, 16);
-        shapeRenderer.setColor(Color.FIREBRICK);
-        shapeRenderer.rect(barX, barY, 200 * ((float) attr.getCurrentHP() / attr.getMaxHP()), 16);
+        // Player HP & SP live tracks
+        shapeRenderer.setColor(0.08f, 0.04f, 0.05f, 0.92f);
+        shapeRenderer.rect(hpLeft, hpBottom, hpWidth, hpHeight);
+        shapeRenderer.setColor(0.68f, 0.11f, 0.16f, 1f);
+        shapeRenderer.rect(hpLeft, hpBottom, hpWidth * hpRatio, hpHeight);
 
-        shapeRenderer.setColor(Color.BLACK);
-        shapeRenderer.rect(barX, barY - 20, 200, 12);
-        shapeRenderer.setColor(Color.FOREST);
-        shapeRenderer.rect(barX, barY - 20, 200 * (attr.getCurrentStamina() / attr.getMaxStamina()), 12);
+        shapeRenderer.setColor(0.08f, 0.08f, 0.07f, 0.92f);
+        shapeRenderer.rect(spLeft, spBottom, spWidth, spHeight);
+        shapeRenderer.setColor(0.76f, 0.69f, 0.58f, 1f);
+        shapeRenderer.rect(spLeft, spBottom, spWidth * spRatio, spHeight);
 
-        float flaskX = barX;
-        float flaskY = barY - 38;
-        for (int i = 0; i < attr.getMaxHealCharges(); i++) {
-            shapeRenderer.setColor(Color.BLACK);
-            shapeRenderer.rect(flaskX + (i * 22), flaskY, 18, 12);
-            if (i < attr.getHealCharges()) {
-                shapeRenderer.setColor(Color.LIME);
-                shapeRenderer.rect(flaskX + (i * 22) + 2, flaskY + 2, 14, 8);
+        // Boss HP & Poise tracks
+        if (showBossBar) {
+            float bossHpRatio = Math.max(0f, Math.min(1f, (float) activeBoss.getHp() / Math.max(1, activeBoss.getMaxHp())));
+            shapeRenderer.setColor(0.06f, 0.03f, 0.04f, 0.94f);
+            shapeRenderer.rect(bossSlotX, bossSlotY, bossSlotW, bossSlotH);
+            if (activeBoss.isInvulnerable()) {
+                shapeRenderer.setColor(Color.GRAY);
+            } else {
+                shapeRenderer.setColor(0.68f, 0.10f, 0.15f, 1f);
             }
+            shapeRenderer.rect(bossSlotX, bossSlotY, bossSlotW * bossHpRatio, bossSlotH);
+            shapeRenderer.setColor(1f, 0.95f, 0.85f, 0.7f);
+            shapeRenderer.rect(bossSlotX + bossSlotW * 0.5f - 1f, bossSlotY, 2f, bossSlotH);
+
+            float poiseW = 220f;
+            float poiseX = (uiCamera.viewportWidth - poiseW) * 0.5f;
+            float poiseY = bossFrameY + 12f;
+            shapeRenderer.setColor(0f, 0f, 0f, 0.85f);
+            shapeRenderer.rect(poiseX - 1f, poiseY - 1f, poiseW + 2f, 6f);
+            shapeRenderer.setColor(MenuTheme.CONN_CHECKING);
+            shapeRenderer.rect(poiseX, poiseY, poiseW * Math.min(1f, activeBoss.getPoiseRatio()), 4f);
         }
 
-        // Bar HP boss di bawah layar
-        boolean showBossBar = activeBoss != null && activeBoss.isAwake() && activeBoss.isAlive();
-        float bossBarW = 520f;
-        float bossBarX = (uiCamera.viewportWidth - bossBarW) / 2f;
-        float bossBarY = 48f;
-        if (showBossBar) {
-            shapeRenderer.setColor(Color.BLACK);
-            shapeRenderer.rect(bossBarX - 2, bossBarY - 2, bossBarW + 4, 18);
-            shapeRenderer.setColor(activeBoss.isInvulnerable() ? Color.GRAY : Color.FIREBRICK);
-            shapeRenderer.rect(bossBarX, bossBarY, bossBarW * ((float) activeBoss.getHp() / activeBoss.getMaxHp()), 14);
-            // Penanda ambang fase 2 (50%)
-            shapeRenderer.setColor(Color.WHITE);
-            shapeRenderer.rect(bossBarX + bossBarW * 0.5f - 1, bossBarY, 2, 14);
-            // Poise: kalau penuh, boss stagger
-            shapeRenderer.setColor(Color.BLACK);
-            shapeRenderer.rect(bossBarX - 2, bossBarY - 9, bossBarW + 4, 6);
-            shapeRenderer.setColor(Color.GOLD);
-            shapeRenderer.rect(bossBarX, bossBarY - 8, bossBarW * Math.min(1f, activeBoss.getPoiseRatio()), 4);
+        if (hasLogs && logBoxAlpha > 0f) {
+            shapeRenderer.setColor(0f, 0f, 0f, 0.78f * logBoxAlpha);
+            shapeRenderer.rect(logBoxX, logBoxY, logBoxW, logBoxH);
         }
         shapeRenderer.end();
 
+        if (hasLogs && logBoxAlpha > 0f) {
+            shapeRenderer.begin(ShapeRenderer.ShapeType.Line);
+            shapeRenderer.setColor(1f, 1f, 1f, 0.90f * logBoxAlpha);
+            shapeRenderer.rect(logBoxX, logBoxY, logBoxW, logBoxH);
+            shapeRenderer.end();
+        }
+
         batch.setProjectionMatrix(uiCamera.combined);
         batch.begin();
-        font.setColor(Color.WHITE);
-        font.draw(batch, "HP: " + attr.getCurrentHP() + "/" + attr.getMaxHP(), barX + 5, barY + 13);
-        font.draw(batch, "SP: " + (int) attr.getCurrentStamina() + "/" + (int) attr.getMaxStamina(), barX + 5,
-                barY - 10);
-        font.draw(batch, "Flasks: " + attr.getHealCharges() + "/" + attr.getMaxHealCharges() + " [E/H: Heal]",
-                flaskX + 74, flaskY + 11);
+        batch.setColor(Color.WHITE);
 
-        font.setColor(Color.GOLD);
-        font.draw(batch, "LVL " + attr.getLevel() + " | XP: " + attr.getCurrentXP() + "/" + attr.getNextLevelXP() +
-                " | Unspent Points: " + attr.getAttributePoints(), barX, barY - 48);
+        Texture hpFrameTex = theme.getHudHealthBarTexture();
+        if (hpFrameTex != null) {
+            batch.draw(hpFrameTex, frameX, frameY, frameW, frameH);
+        }
 
-        font.setColor(Color.ORANGE);
-        String account = AuthSession.getInstance().isLoggedIn()
-                ? AuthSession.getInstance().getUsername()
-                : "Guest (offline)";
-        long pending = ScoreTracker.getInstance().getPendingScore();
-        String scoreText = "Score: " + ScoreTracker.getInstance().getCurrentScore()
-                + (pending > 0 ? " (+" + pending + " pending)" : "");
-        font.draw(batch, scoreText + " | " + account + " | F9 submit | ESC pause", barX, barY - 30);
+        BitmapFont numFont = theme.getHudNumberFont();
+        String lvlStr = String.valueOf(attr.getLevel());
+        hudLayout.setText(numFont, lvlStr);
+        float heartCenterX = frameX + 116f * scaleX;
+        float heartCenterY = frameY + frameH - (96f * scaleY);
+        drawShadowedText(numFont, lvlStr,
+                heartCenterX - hudLayout.width * 0.5f,
+                heartCenterY + hudLayout.height * 0.5f,
+                MenuTheme.BONE_HOVER);
 
-        font.setColor(Color.WHITE);
-        font.draw(batch, "State: " + player.getStateMachine().getCurrentStateName(), barX, barY - 68);
-        font.draw(batch, "Weapon: " + player.getAttackStrategy().getWeaponName(), barX, barY - 86);
-        font.setColor(Color.CYAN);
-        font.draw(batch, "Combo: [" + player.getComboManager().getSequenceString() + "]", barX, barY - 104);
+        String hpText = attr.getCurrentHP() + "/" + attr.getMaxHP();
+        hudLayout.setText(numFont, hpText);
+        drawShadowedText(numFont, hpText,
+                hpLeft + 14f,
+                hpBottom + (hpHeight + hudLayout.height) * 0.5f,
+                MenuTheme.BONE_HOVER);
+
+        String spText = (int) attr.getCurrentStamina() + "/" + (int) attr.getMaxStamina();
+        hudLayout.setText(numFont, spText);
+        drawShadowedText(numFont, spText,
+                spLeft + 42f,
+                spBottom + (spHeight + hudLayout.height) * 0.5f,
+                MenuTheme.BONE_HOVER);
+
+        // Blood vials directly below the health/stamina bar
+        Texture vialTex = theme.getHudVialTexture();
+        float vialW = 28f;
+        float vialH = 31f;
+        float vialStartX = frameX + 54f;
+        float vialY = frameY - 26f;
+        float vialSpacing = 34f;
+        for (int i = 0; i < attr.getMaxHealCharges(); i++) {
+            float vx = vialStartX + (i * vialSpacing);
+            if (i < attr.getHealCharges()) {
+                batch.setColor(Color.WHITE);
+            } else {
+                batch.setColor(0.28f, 0.25f, 0.25f, 0.45f);
+            }
+            if (vialTex != null) {
+                batch.draw(vialTex, vx, vialY, vialW, vialH);
+            }
+        }
+        batch.setColor(Color.WHITE);
+
         if (player.isGodMode()) {
-            font.setColor(Color.GOLD);
-            font.draw(batch, "GOD MODE (F10)", barX, barY - 122);
+            drawShadowedText(theme.getSmallFont(), "GOD MODE", frameX + 4f, vialY - 12f, MenuTheme.CONN_CHECKING);
         }
 
-        if (showBossBar) {
-            font.setColor(Color.WHITE);
-            font.draw(batch, activeBoss.getName() + "  -  " + activeBoss.getPhaseName(), bossBarX, bossBarY + 32);
+        // Top-right ornate Score Panel (1024x411 -> 256x103)
+        float scorePanelW = 256f;
+        float scorePanelH = 103f;
+        float scorePanelX = uiCamera.viewportWidth - scorePanelW - 14f;
+        float scorePanelY = uiCamera.viewportHeight - scorePanelH - 12f;
+        Texture scoreTex = theme.getHudScorePanelTexture();
+        if (scoreTex != null) {
+            batch.draw(scoreTex, scorePanelX, scorePanelY, scorePanelW, scorePanelH);
         }
+        BitmapFont scoreFont = theme.getScoreFont();
+        String scoreStr = String.valueOf(ScoreTracker.getInstance().getTotalUnsubmittedScore());
+        hudLayout.setText(scoreFont, scoreStr);
+        float cavityCenterX = scorePanelX + scorePanelW * 0.445f;
+        float cavityCenterY = scorePanelY + scorePanelH * 0.50f;
+        drawShadowedText(scoreFont, scoreStr,
+                cavityCenterX - hudLayout.width * 0.5f,
+                cavityCenterY + hudLayout.height * 0.5f,
+                MenuTheme.BONE_HOVER);
+
+        // Boss frame & header
+        if (showBossBar) {
+            Texture bossTex = theme.getHudBossBarTexture();
+            if (bossTex != null) {
+                batch.draw(bossTex, bossFrameX, bossFrameY, bossFrameW, bossFrameH);
+            }
+            String bossTitle = activeBoss.getName() + " - " + activeBoss.getPhaseName();
+            BitmapFont infoFont = theme.getInfoFont();
+            hudLayout.setText(infoFont, bossTitle);
+            drawShadowedText(infoFont, bossTitle,
+                    bossFrameX + (bossFrameW - hudLayout.width) * 0.5f,
+                    bossFrameY + bossFrameH + 14f,
+                    MenuTheme.BONE_HOVER);
+        }
+
         if (bossBannerTimer > 0f && bossBannerText != null) {
             bossBannerTimer -= Gdx.graphics.getDeltaTime();
-            font.setColor(Color.GOLD);
-            font.draw(batch, bossBannerText, uiCamera.viewportWidth / 2f - bossBannerText.length() * 4f,
-                    uiCamera.viewportHeight / 2f + 120f);
+            BitmapFont bannerFont = theme.getMenuItemFont();
+            hudLayout.setText(bannerFont, bossBannerText);
+            drawShadowedText(bannerFont, bossBannerText,
+                    (uiCamera.viewportWidth - hudLayout.width) * 0.5f,
+                    uiCamera.viewportHeight * 0.62f,
+                    MenuTheme.CONN_CHECKING);
         }
 
-        GameManager gm = GameManager.getInstance();
-        float rightX = uiCamera.viewportWidth - 360f;
-        font.setColor(Color.WHITE);
-        font.draw(batch, "REGION: " + gm.getCurrentRegion().getDisplayName(), rightX, barY);
-        font.draw(batch,
-                "[F1] Temple (Monk Dash): "
-                        + (gm.isRegionCompleted(GameManager.Region.FORGOTTEN_TEMPLE) ? "CLEARED" : "LOCKED"),
-                rightX, barY - 20);
-        font.draw(batch,
-                "[F2] Foundry (Seismic Slam): "
-                        + (gm.isRegionCompleted(GameManager.Region.ASHEN_FOUNDRY) ? "CLEARED" : "LOCKED"),
-                rightX, barY - 40);
-        font.draw(batch,
-                "[F3] Spire (Glacial Orb): "
-                        + (gm.isRegionCompleted(GameManager.Region.OVERGROWN_SPIRE) ? "CLEARED" : "LOCKED"),
-                rightX, barY - 60);
-        font.draw(batch,
-                "[F4] Final Region: " + (gm.isFinalRegionUnlocked() ? "PORTAL UNLOCKED" : "SEALED (Need 3 regions)"),
-                rightX, barY - 80);
-
-        float botY = groundY - 15f;
-        font.setColor(Color.LIGHT_GRAY);
-        font.draw(batch, "A/D: Move | W/UP: JUMP | S/DOWN: Drop Platform | SPACE: Dash | F/ENTER: Interact", 20, botY);
-        font.draw(batch, "J: Light | K: Heavy | E/H: Heal | U: Slam | I: Orb | T: Hub | F12: Debug | ESC: Pause", 20,
-                botY - 20);
-
-        font.setColor(Color.YELLOW);
-        float logY = groundY + 140f;
-        for (int i = 0; i < recentLogs.size(); i++) {
-            font.draw(batch, recentLogs.get(i), 20, logY - (i * 18));
+        // Bottom-right filtered combat log (kills, stamina, weapon change, healing) inside white-outlined box
+        if (hasLogs) {
+            float logRightX = logBoxX + logBoxW - logPadX;
+            float logBaseY = logBoxY + logPadY + logLineH;
+            for (int i = 0; i < hudCombatLogs.size(); i++) {
+                HudLogEntry entry = hudCombatLogs.get(hudCombatLogs.size() - 1 - i);
+                float alpha = Math.max(0f, Math.min(1f, entry.timer));
+                Color drawColor = new Color(entry.color.r, entry.color.g, entry.color.b, alpha);
+                hudLayout.setText(logFont, entry.text);
+                drawShadowedText(logFont, entry.text,
+                        logRightX - hudLayout.width,
+                        logBaseY + (i * logRowHeight),
+                        drawColor);
+            }
         }
 
         batch.end();
@@ -2915,6 +3210,8 @@ public class GameScreen extends ScreenAdapter {
 
     /** Boss wilayah kalah: wilayah selesai dan upgrade wilayah itu terbuka (menggantikan jalan pintas F1-F3). */
     private void onRegionBossDefeated(BossEnemy boss) {
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.BOSS_DEFEAT);
+        AudioManager.getInstance().playRegionMusic(GameManager.getInstance().getCurrentRegion());
         if (boss instanceof FallenAbbotBoss) {
             abbotCorpseActive = true;
             abbotCorpseTime = 0f;
@@ -2936,10 +3233,10 @@ public class GameScreen extends ScreenAdapter {
                 spawnFrostHeart(cx, boss.getY() + boss.getHeight() * 0.6f, boss.getGroundY());
             }
             showBossBanner("THE FROST HEART HAS FALLEN");
-            player.getAttributes().notifyCombatLog("Defeated " + boss.getName() + "! Claim the Frost Heart.");
+            player.getAttributes().notifyCombatLog("Frost Heart Dropped");
             return;
         }
-        grantRegionReward("Defeated " + boss.getName() + "!");
+        grantRegionReward("Region Cleared");
     }
 
     /** Wilayah aktif selesai + upgrade wilayah itu terbuka + simpan progres. */
@@ -2964,8 +3261,9 @@ public class GameScreen extends ScreenAdapter {
         showBossBanner("REGION CLEARED");
         if (reward != null && !gm.hasAbility(reward)) {
             gm.unlockAbility(reward);
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ABILITY_UNLOCK);
             notificationPopup.showAbilityUnlocked(reward.getAbilityName());
-            player.getAttributes().notifyCombatLog(message + " Unlocked " + reward.getAbilityName() + ".");
+            player.getAttributes().notifyCombatLog("Unlocked " + reward.getAbilityName());
         } else {
             player.getAttributes().notifyCombatLog(message);
         }
@@ -2973,8 +3271,9 @@ public class GameScreen extends ScreenAdapter {
     }
 
     private void handlePlayerDeath() {
-        submitRunScore("Run ended (death)");
-        player.getAttributes().notifyCombatLog("You have perished! Respawning at last activated checkpoint...");
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.PLAYER_DEATH);
+        submitRunScore("Death");
+        player.getAttributes().notifyCombatLog("Died");
         if (lastActivatedCheckpoint != null && lastActivatedCheckpoint.getRegion() != GameManager.Region.TUTORIAL_HUB) {
             setRegion(lastActivatedCheckpoint.getRegion());
             player.respawn(lastActivatedCheckpoint.getRespawnX(), lastActivatedCheckpoint.getRespawnY());
@@ -2994,25 +3293,24 @@ public class GameScreen extends ScreenAdapter {
             return;
         }
         if (!AuthSession.getInstance().isLoggedIn()) {
-            player.getAttributes().notifyCombatLog(reason + ": score " + total + " saved locally (sign in to submit)");
+            player.getAttributes().notifyCombatLog("Score Saved Local +" + total);
             return;
         }
         final long scoreToSubmit = ScoreTracker.getInstance().beginSubmission();
         if (scoreToSubmit <= 0L) {
             return;
         }
-        player.getAttributes().notifyCombatLog(reason + ": uploading score " + scoreToSubmit + "...");
+        player.getAttributes().notifyCombatLog("Uploading +" + scoreToSubmit);
         ApiClient.getInstance().submitScore(scoreToSubmit, new ApiClient.ApiCallback() {
             @Override
             public void onComplete(boolean success, String responseBody, String errorMessage) {
                 if (success) {
                     ScoreTracker.getInstance().confirmSubmissionSuccess(scoreToSubmit);
-                    player.getAttributes().notifyCombatLog("Score " + scoreToSubmit + " saved to leaderboard.");
+                    player.getAttributes().notifyCombatLog("Score Uploaded +" + scoreToSubmit);
                     notificationPopup.show("SCORE SUBMITTED", scoreToSubmit + " pts uploaded", Color.LIME);
                 } else {
                     ScoreTracker.getInstance().markSubmissionFailed();
-                    player.getAttributes().notifyCombatLog(
-                            "Score upload failed (" + errorMessage + "). " + scoreToSubmit + " pts kept for retry.");
+                    player.getAttributes().notifyCombatLog("Upload Failed");
                 }
             }
         });
@@ -3044,32 +3342,32 @@ public class GameScreen extends ScreenAdapter {
 
         if (Gdx.input.isKeyJustPressed(Input.Keys.F5)) {
             SaveManager.getInstance().saveGame(player, null);
-            player.getAttributes().notifyCombatLog("Progression saved locally!");
+            player.getAttributes().notifyCombatLog("Saved");
         }
 
         if (Gdx.input.isKeyJustPressed(Input.Keys.F1)) {
             gm.completeRegion(GameManager.Region.FORGOTTEN_TEMPLE);
             gm.unlockAbility(GameManager.Ability.MONK_DASH);
-            player.getAttributes().notifyCombatLog("Cleared Forgotten Temple! Unlocked Monk Dash.");
+            player.getAttributes().notifyCombatLog("Unlocked Monk Dash");
             notificationPopup.showAbilityUnlocked(GameManager.Ability.MONK_DASH.getAbilityName());
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.F2)) {
             gm.completeRegion(GameManager.Region.ASHEN_FOUNDRY);
             gm.unlockAbility(GameManager.Ability.SEISMIC_SLAM);
-            player.getAttributes().notifyCombatLog("Cleared Ashen Foundry! Unlocked Seismic Slam.");
+            player.getAttributes().notifyCombatLog("Unlocked Seismic Slam");
             notificationPopup.showAbilityUnlocked(GameManager.Ability.SEISMIC_SLAM.getAbilityName());
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.F3)) {
             gm.completeRegion(GameManager.Region.OVERGROWN_SPIRE);
             gm.unlockAbility(GameManager.Ability.GLACIAL_ORB);
-            player.getAttributes().notifyCombatLog("Cleared Overgrown Spire! Unlocked Glacial Orb.");
+            player.getAttributes().notifyCombatLog("Unlocked Glacial Orb");
             notificationPopup.showAbilityUnlocked(GameManager.Ability.GLACIAL_ORB.getAbilityName());
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.F4)) {
             if (gm.isFinalRegionUnlocked()) {
                 setRegion(GameManager.Region.HOLLOW_ALTARS);
             } else {
-                player.getAttributes().notifyCombatLog("The Hollow Altars remain sealed! Clear all 3 regions first.");
+                player.getAttributes().notifyCombatLog("Locked - Hollow Altars");
             }
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.R)) {
@@ -3079,23 +3377,24 @@ public class GameScreen extends ScreenAdapter {
             }
             setRegion(curRegion);
             player.getAttributes().refillHealCharges();
-            player.getAttributes().notifyCombatLog("Reloaded Tiled map, respawned entities & refilled flasks (3/3)!");
+            player.getAttributes().notifyCombatLog("Map Reloaded");
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.F9)) {
-            submitRunScore("Manual submit");
+            submitRunScore("Manual");
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.F10)) {
             player.setGodMode(!player.isGodMode());
-            player.getAttributes().notifyCombatLog("God Mode: " + (player.isGodMode() ? "ON (no damage)" : "OFF"));
+            player.getAttributes().notifyCombatLog("God Mode " + (player.isGodMode() ? "ON" : "OFF"));
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.F12)) {
             debugRender = !debugRender;
-            player.getAttributes().notifyCombatLog("Debug overlay: " + (debugRender ? "ON" : "OFF"));
+            player.getAttributes().notifyCombatLog("Debug " + (debugRender ? "ON" : "OFF"));
         }
     }
 
     @Override
     public void dispose() {
+        AudioManager.getInstance().setMusicDucked(false);
         hubMapManager.dispose();
         for (ArenaMapManager arena : arenaMaps.values()) {
             arena.dispose();
@@ -3109,5 +3408,7 @@ public class GameScreen extends ScreenAdapter {
         pauseStage.dispose();
         checkpointStage.dispose();
         upgradeStage.dispose();
+        controlsStage.dispose();
+        audioStage.dispose();
     }
 }

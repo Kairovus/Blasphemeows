@@ -5,6 +5,7 @@ import com.Blasphemeows.enemy.ai.EnemyState;
 import com.Blasphemeows.enemy.ai.EnemyStateMachine;
 import com.Blasphemeows.player.Player;
 import com.Blasphemeows.score.EnemyScoreType;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
  * Base abstract class for all Enemies.
@@ -207,9 +208,11 @@ public abstract class Enemy {
                 stun(1.0f);
                 int actualDmg = (int) damage;
                 hp = Math.max(0, hp - actualDmg);
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.SHIELD_BREAK);
                 System.out.println("⚡ [COUNTER] " + name + "'s guard was shattered by Heavy Attack! Stunned for 1.0s! Took " + actualDmg + " dmg.");
                 return true;
             } else {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.SHIELD_BLOCK);
                 System.out.println("🛡️ [BLOCKED] " + name + "'s shield deflected the attack from the front!");
                 return false;
             }
@@ -218,6 +221,7 @@ public abstract class Enemy {
         // Standard or back hit
         int actualDmg = (int) damage;
         hp = Math.max(0, hp - actualDmg);
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.HIT_ENEMY);
         System.out.println("💥 [HIT] " + name + " took " + actualDmg + " damage! (" + hp + "/" + maxHp + " HP remaining)");
         return true;
     }

@@ -4,6 +4,7 @@ import com.Blasphemeows.enemy.ai.ApproachState;
 import com.Blasphemeows.enemy.ai.ChaseMovement;
 import com.Blasphemeows.enemy.ai.EnemyActionStrategy;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
  * Overgrown Spire - Minion.
@@ -48,6 +49,7 @@ public class SporeMinion extends Enemy {
         public boolean update(Enemy self, Player target, float delta) {
             timer += delta;
             if (timer < WINDUP) return false;
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_EXPLODE);
             if (Math.abs(target.getX() - self.getX()) <= 40f && Math.abs(target.getY() - self.getY()) <= 36f) {
                 target.takeDamage(8);
                 System.out.println("[Spore Minion] Detonated on player for 8 damage!");

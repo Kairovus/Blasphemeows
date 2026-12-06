@@ -14,6 +14,7 @@ import com.Blasphemeows.enemy.ai.RootSnareAction;
 import com.Blasphemeows.enemy.ai.RootWaveAction;
 import com.Blasphemeows.enemy.ai.ZoneBarrageAction;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -388,6 +389,7 @@ public class RootwardenBoss extends BossEnemy {
             if (!bloomed && timer >= WINDUP) {
                 bloomed = true;
                 self.setTelegraphing(false);
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_FREEZE);
                 float px = target.getX() + target.getWidth() / 2f;
                 float[] offsets = { 0f, -170f, 170f };
                 for (float off : offsets) {

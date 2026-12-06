@@ -3,6 +3,7 @@ package com.Blasphemeows.enemy.ai;
 import com.Blasphemeows.combat.Hitbox;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +34,7 @@ public class RootWaveAction implements EnemyActionStrategy {
     private int spawned;
     private float originX;
     private float dir;
+    private boolean waveSoundPlayed;
 
     public RootWaveAction(int count, float spacing, float firstOffset, float stepInterval, float windup,
                           float telegraph, float active, float recovery, float damage,
@@ -73,6 +75,7 @@ public class RootWaveAction implements EnemyActionStrategy {
     public void begin(Enemy self, Player target) {
         timer = 0f;
         spawned = 0;
+        waveSoundPlayed = false;
         clear(self);
         self.lockFacing(true);
         self.setTelegraphing(true);
@@ -85,6 +88,10 @@ public class RootWaveAction implements EnemyActionStrategy {
         timer += delta;
         if (timer < windup) return false;
         self.setTelegraphing(false);
+        if (!waveSoundPlayed) {
+            waveSoundPlayed = true;
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_ROOT);
+        }
 
         float t = timer - windup;
         while (spawned < count && t >= spawned * stepInterval) {

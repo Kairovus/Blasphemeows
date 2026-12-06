@@ -432,7 +432,7 @@ public class ArenaMapManager implements Disposable {
             player.setY(playerSpawnY);
             player.setVelocityX(0f);
             player.setVelocityY(0f);
-            player.getAttributes().notifyCombatLog("Fell out of " + region.getDisplayName() + ". Returned to spawn.");
+            player.getAttributes().notifyCombatLog("Out of Bounds - Respawn");
         }
     }
 

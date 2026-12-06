@@ -5,6 +5,7 @@ import com.Blasphemeows.enemy.ai.ApproachState;
 import com.Blasphemeows.enemy.ai.EnemyActionStrategy;
 import com.Blasphemeows.enemy.ai.HoverTrackMovement;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
  * The Forgotten Temple - Special / Air Enemy.
@@ -86,6 +87,7 @@ public class DivingHarpy extends Enemy {
                         phase = Phase.PLUNGE;
                         timer = 0f;
                         self.setTelegraphing(false);
+                        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_DASH);
                         self.startAttackHitbox(new Hitbox(self.getX(), self.getY(), self.getWidth(), self.getHeight(),
                                 18f, 0.01f, 2f, 0.01f, false), 0f);
                     }

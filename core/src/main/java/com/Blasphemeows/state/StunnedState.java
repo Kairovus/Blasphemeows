@@ -16,7 +16,7 @@ public class StunnedState implements PlayerState {
     @Override
     public void enter(Player player) {
         player.setVelocityX(0);
-        player.getAttributes().notifyCombatLog("💫 Player is stunned for " + duration + "s!");
+        player.getAttributes().notifyCombatLog("Stunned");
     }
 
     @Override

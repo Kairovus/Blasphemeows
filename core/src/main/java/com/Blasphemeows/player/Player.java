@@ -15,6 +15,7 @@ import com.Blasphemeows.state.MoveState;
 import com.Blasphemeows.state.PlayerStateMachine;
 import com.Blasphemeows.state.RootedState;
 import com.Blasphemeows.state.SeismicSlamState;
+import com.Blasphemeows.systems.AudioManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -148,7 +149,8 @@ public class Player {
         wasGrounded = false;
         standingOnOneWay = false;
         stateMachine.changeState(new JumpState());
-        attributes.notifyCombatLog("⬆️ Jumped into the air!");
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.PLAYER_JUMP);
+        attributes.notifyCombatLog("Jump");
     }
 
     public void move(float direction) {
@@ -214,7 +216,7 @@ public class Player {
             if (stateMachine.getCurrentState() instanceof IdleState || stateMachine.getCurrentState() instanceof MoveState) {
                 stateMachine.changeState(new JumpState());
             }
-            attributes.notifyCombatLog("⬇️ Dropped through platform!");
+            attributes.notifyCombatLog("Drop");
         }
     }
 
@@ -224,7 +226,9 @@ public class Player {
 
     public void heal() {
         if (!canAct() || stateMachine.getCurrentState() instanceof RootedState) return;
-        attributes.useHealCharge();
+        if (attributes.useHealCharge()) {
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.PLAYER_HEAL);
+        }
     }
 
     public void performDodgeOrDash() {
@@ -237,6 +241,9 @@ public class Player {
 
         // Check if Monk Dash (Branch 1 upgrade) has been acquired
         boolean hasMonkDash = GameManager.getInstance().hasAbility(GameManager.Ability.MONK_DASH);
+        AudioManager.getInstance().playSfx(hasMonkDash
+                ? AudioManager.SoundEffect.PLAYER_MONK_DASH
+                : AudioManager.SoundEffect.PLAYER_DASH);
         stateMachine.changeState(new DashState(hasMonkDash));
     }
 
@@ -245,7 +252,7 @@ public class Player {
 
         // Check if Seismic Slam (Branch 2 upgrade) has been acquired
         if (!GameManager.getInstance().hasAbility(GameManager.Ability.SEISMIC_SLAM)) {
-            attributes.notifyCombatLog("❌ Seismic Slam is locked! Complete Ashen Foundry to unlock.");
+            attributes.notifyCombatLog("Locked - Seismic Slam");
             return;
         }
 
@@ -262,7 +269,7 @@ public class Player {
 
         // Check if Glacial Orb (Branch 3 upgrade) has been acquired
         if (!GameManager.getInstance().hasAbility(GameManager.Ability.GLACIAL_ORB)) {
-            attributes.notifyCombatLog("❌ Glacial Orb is locked! Complete Overgrown Spire to unlock.");
+            attributes.notifyCombatLog("Locked - Glacial Orb");
             return;
         }
 
@@ -276,8 +283,9 @@ public class Player {
         float spawnX = facingRight ? (x + width) : (x - 24f);
         Projectile orb = new Projectile(spawnX, y + 14f, orbSpeed, 0f, 25.0f, 3.0f, false, Projectile.Type.GLACIAL_ORB);
         activeProjectiles.add(orb);
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ABILITY_GLACIAL_ORB_CAST);
 
-        attributes.notifyCombatLog("❄️ Glacial Orb launched! Flying forward to freeze enemies for 1.5s!");
+        attributes.notifyCombatLog("Glacial Orb");
     }
 
     public void inputQTEBreak(boolean isLeftKey) {
@@ -288,7 +296,7 @@ public class Player {
 
     public void applyRootTrap() {
         if (godMode) {
-            attributes.notifyCombatLog("[GOD MODE] Root trap ignored.");
+            attributes.notifyCombatLog("God Mode - Root Ignored");
             return;
         }
         if (!invincible && !(stateMachine.getCurrentState() instanceof RootedState)) {
@@ -329,15 +337,19 @@ public class Player {
 
     public void takeDamage(int dmg) {
         if (godMode) {
-            attributes.notifyCombatLog("[GOD MODE] Blocked " + dmg + " damage.");
+            attributes.notifyCombatLog("God Mode - Blocked " + dmg);
             return;
         }
         if (invincible) {
-            attributes.notifyCombatLog("🛡️ Attack dodged via invincibility frame (i-frame)!");
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.PLAYER_DODGE);
+            attributes.notifyCombatLog("Dodged");
             return;
         }
+        if (dmg > 0) {
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.PLAYER_HURT);
+        }
         attributes.takeDamage(dmg);
-        attributes.notifyCombatLog("💔 Player took " + dmg + " damage! Remaining HP: " + attributes.getCurrentHP());
+        attributes.notifyCombatLog("-" + dmg + " HP");
     }
 
     public boolean canAct() {
@@ -351,7 +363,8 @@ public class Player {
 
     public void setWeapon(AttackStrategy newStrategy) {
         this.attackStrategy = newStrategy;
-        attributes.notifyCombatLog("🗡️ Switched weapon to: " + newStrategy.getWeaponName());
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.WEAPON_EQUIP);
+        attributes.notifyCombatLog("Equipped " + newStrategy.getWeaponName());
     }
 
     // Getters and Setters
@@ -394,7 +407,7 @@ public class Player {
         this.activeHitboxes.clear();
         this.activeProjectiles.clear();
         this.comboManager.resetCombo();
-        this.attributes.notifyCombatLog("✨ Respawned at active checkpoint!");
+        this.attributes.notifyCombatLog("Respawned");
     }
 
     public com.Blasphemeows.combat.ComboManager getComboManager() {

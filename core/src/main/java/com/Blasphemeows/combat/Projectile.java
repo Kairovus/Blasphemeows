@@ -3,6 +3,7 @@ package com.Blasphemeows.combat;
 import com.badlogic.gdx.graphics.Color;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
  * Projectile Entity:
@@ -103,7 +104,7 @@ public class Projectile {
     public boolean onHitPlayer(Player player) {
         if (!active || !isHostile) return false;
         if (player.isInvincible()) {
-            player.getAttributes().notifyCombatLog("🛡️ Dodged " + type.getDisplayName() + " with i-frame!");
+            player.getAttributes().notifyCombatLog("Dodged " + type.getDisplayName());
             active = false;
             return true;
         }
@@ -125,6 +126,7 @@ public class Projectile {
         // Special Glacial Orb effect: freeze/stun enemy for 1.5s
         if (type == Type.GLACIAL_ORB) {
             enemy.freeze(1.5f);
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ABILITY_GLACIAL_ORB_HIT);
         }
 
         enemy.takeHit(damage, false, x);

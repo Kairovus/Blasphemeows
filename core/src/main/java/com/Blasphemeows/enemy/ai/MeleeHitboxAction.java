@@ -3,6 +3,7 @@ package com.Blasphemeows.enemy.ai;
 import com.Blasphemeows.combat.Hitbox;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
  * Serangan jarak dekat berbasis hitbox: fase STARTUP = telegraph, ACTIVE = memberi damage,
@@ -22,6 +23,7 @@ public class MeleeHitboxAction implements EnemyActionStrategy {
     private final float cooldown;
     private final boolean opensVulnerabilityWindow;
     private float lungeSpeed;
+    private boolean attackSoundPlayed;
 
     public MeleeHitboxAction(float range, float verticalTolerance, float damage,
                              float hitboxWidth, float hitboxHeight, float hitboxOffsetY,
@@ -59,6 +61,7 @@ public class MeleeHitboxAction implements EnemyActionStrategy {
 
     @Override
     public void begin(Enemy self, Player target) {
+        attackSoundPlayed = false;
         self.lockFacing(true);
         self.setTelegraphing(true);
         self.startAttackHitbox(new Hitbox(self.getX(), self.getY(), hitboxWidth, hitboxHeight,
@@ -76,6 +79,10 @@ public class MeleeHitboxAction implements EnemyActionStrategy {
         }
         self.updateAttackHitbox(delta, target);
         Hitbox hb = self.getCurrentAttackHitbox();
+        if (!attackSoundPlayed && hb != null && hb.isDamageActive()) {
+            attackSoundPlayed = true;
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_MELEE);
+        }
         boolean inStartup = hb != null && !hb.isFinished() && hb.getCurrentPhase() == Hitbox.Phase.STARTUP;
         self.setTelegraphing(inStartup);
         if (opensVulnerabilityWindow) {

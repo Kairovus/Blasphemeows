@@ -27,9 +27,7 @@ public class DashState implements PlayerState {
         }
         float direction = player.isFacingRight() ? 1.0f : -1.0f;
         player.setVelocityX(direction * dashSpeed);
-        player.getAttributes().notifyCombatLog(isMonkDashUpgraded ?
-                "[Ability] Monk Dash activated! (Extended i-frame & reach)" :
-                "[Action] Dodge roll activated!");
+        player.getAttributes().notifyCombatLog(isMonkDashUpgraded ? "Monk Dash" : "Dodge");
     }
 
     @Override

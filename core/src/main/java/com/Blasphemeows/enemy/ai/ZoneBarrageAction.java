@@ -3,6 +3,7 @@ package com.Blasphemeows.enemy.ai;
 import com.Blasphemeows.combat.Hitbox;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +36,7 @@ public class ZoneBarrageAction implements EnemyActionStrategy {
 
     private final List<Hitbox> zones = new ArrayList<Hitbox>();
     private final List<Boolean> landed = new ArrayList<Boolean>();
+    private final List<Boolean> impacted = new ArrayList<Boolean>();
     private final List<Float> plannedX = new ArrayList<Float>();
     private float timer;
     private int spawned;
@@ -114,13 +116,22 @@ public class ZoneBarrageAction implements EnemyActionStrategy {
             Hitbox zone = new Hitbox(cx - width / 2f, baseY, width, height, damage, telegraph, active, recovery, false);
             zones.add(zone);
             landed.add(Boolean.FALSE);
+            impacted.add(Boolean.FALSE);
             self.getExtraAttackHitboxes().add(zone);
             spawned++;
         }
         boolean allDone = spawned >= total;
+        boolean playedThisFrame = false;
         for (int i = 0; i < zones.size(); i++) {
             Hitbox zone = zones.get(i);
             zone.update(delta);
+            if (!impacted.get(i) && zone.isDamageActive()) {
+                impacted.set(i, Boolean.TRUE);
+                if (!playedThisFrame) {
+                    playedThisFrame = true;
+                    AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_SLAM);
+                }
+            }
             if (!landed.get(i) && zone.isDamageActive()
                     && zone.overlaps(target.getX(), target.getY(), target.getWidth(), target.getHeight())) {
                 landed.set(i, Boolean.TRUE);
@@ -135,6 +146,7 @@ public class ZoneBarrageAction implements EnemyActionStrategy {
         self.getExtraAttackHitboxes().removeAll(zones);
         zones.clear();
         landed.clear();
+        impacted.clear();
     }
 
     @Override

@@ -2,6 +2,7 @@ package com.Blasphemeows.enemy.ai;
 
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /** Dash menjauh dari pemain yang terlalu dekat (dipakai musuh ranged yang menjaga jarak). */
 public class EvasiveDashAction implements EnemyActionStrategy {
@@ -34,6 +35,7 @@ public class EvasiveDashAction implements EnemyActionStrategy {
     public void begin(Enemy self, Player target) {
         timer = 0f;
         self.lockFacing(true);
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_DASH);
     }
 
     @Override

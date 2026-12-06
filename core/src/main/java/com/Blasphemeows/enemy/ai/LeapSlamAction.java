@@ -4,6 +4,7 @@ import com.Blasphemeows.combat.Hitbox;
 import com.Blasphemeows.combat.Projectile;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
  * Lompat menghantam: ancang-ancang, melompat dalam lintasan parabola ke posisi pemain yang dikunci,
@@ -114,6 +115,7 @@ public class LeapSlamAction implements EnemyActionStrategy {
                 slamDamage, 0.01f, 0.15f, landRecovery, false);
         self.startAttackHitbox(slam, 0f);
         slam.setPosition(centerX - slamWidth / 2f, self.getGroundY());
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_SLAM);
 
         if (shockwaveSpeed > 0f) {
             float waveY = self.getGroundY() + 1f; // tepat di atas tanah supaya tidak langsung hilang

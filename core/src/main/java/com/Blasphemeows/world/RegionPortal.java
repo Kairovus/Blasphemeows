@@ -1,6 +1,7 @@
 package com.Blasphemeows.world;
 
 import com.badlogic.gdx.graphics.Color;
+import com.Blasphemeows.command.KeyBindings;
 import com.Blasphemeows.core.GameManager;
 
 /**
@@ -39,9 +40,10 @@ public class RegionPortal {
 
     public String getPromptText() {
         if (isLocked()) {
-            return "🔒 [LOCKED] " + label + " (Requires all 3 branch regions cleared!)";
+            return "[Locked] " + label + " (Clear 3 Regions)";
         }
-        return "✨ [Press F / ENTER] Enter " + label;
+        String key = KeyBindings.getInstance().getKeyLabel(KeyBindings.Action.INTERACT);
+        return "[" + key + "] Enter " + label;
     }
 
     public float getX() { return x; }

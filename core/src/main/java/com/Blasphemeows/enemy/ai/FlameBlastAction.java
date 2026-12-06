@@ -2,6 +2,7 @@ package com.Blasphemeows.enemy.ai;
 
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
  * Semburan api dari telapak tangan yang dibidik ke arah pemain.
@@ -95,6 +96,7 @@ public class FlameBlastAction implements EnemyActionStrategy {
                     phase = Phase.ACTIVE;
                     timer = 0f;
                     self.setTelegraphing(false);
+                    AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_FLAME);
                 }
                 return false;
             case ACTIVE:

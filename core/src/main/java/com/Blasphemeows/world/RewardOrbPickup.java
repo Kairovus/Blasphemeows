@@ -1,6 +1,7 @@
 package com.Blasphemeows.world;
 
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
  * Hadiah boss yang harus diambil pemain (mis. Frost Heart = Glacial Orb dari Rootwarden).
@@ -46,6 +47,7 @@ public class RewardOrbPickup {
                 && player.getX() < x + SIZE && player.getX() + player.getWidth() > x
                 && player.getY() < y + SIZE && player.getY() + player.getHeight() > y) {
             claimed = true;
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.REWARD_PICKUP);
             if (listener != null) listener.onClaimed(this);
         }
     }

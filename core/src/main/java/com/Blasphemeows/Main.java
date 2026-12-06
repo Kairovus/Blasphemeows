@@ -11,6 +11,7 @@ import com.Blasphemeows.screen.LoginScreen;
 import com.Blasphemeows.screen.MainMenuScreen;
 import com.Blasphemeows.screen.RegisterScreen;
 import com.Blasphemeows.systems.AssetManager;
+import com.Blasphemeows.systems.AudioManager;
 import com.Blasphemeows.ui.MenuTheme;
 import com.badlogic.gdx.Game;
 import com.badlogic.gdx.Gdx;
@@ -40,6 +41,7 @@ public class Main extends Game {
         skin = new Skin(Gdx.files.internal("ui/uiskin.json"));
         menuTheme = new MenuTheme(skin);
         AssetManager.getInstance().init();
+        AudioManager.getInstance().init();
 
         boolean hasSavedSession = AuthSession.getInstance().restore();
         if (hasSavedSession) {
@@ -217,6 +219,7 @@ public class Main extends Game {
             batch.dispose();
             batch = null;
         }
+        AudioManager.getInstance().dispose();
         AssetManager.getInstance().dispose();
     }
 }

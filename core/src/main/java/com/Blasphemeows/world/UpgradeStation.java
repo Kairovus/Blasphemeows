@@ -1,6 +1,7 @@
 package com.Blasphemeows.world;
 
 import com.badlogic.gdx.graphics.Color;
+import com.Blasphemeows.command.KeyBindings;
 import com.Blasphemeows.model.AttributeType;
 import com.Blasphemeows.player.Player;
 
@@ -46,7 +47,8 @@ public class UpgradeStation {
     }
 
     public String getPromptText() {
-        return menuOpen ? "🌿 [F / ESC] Close Upgrade Altar" : "🌿 [F / ENTER] Character Upgrade Altar";
+        String key = KeyBindings.getInstance().getKeyLabel(KeyBindings.Action.INTERACT);
+        return menuOpen ? "[" + key + "] Close Altar" : "[" + key + "] Upgrade Altar";
     }
 
     public float getX() { return x; }

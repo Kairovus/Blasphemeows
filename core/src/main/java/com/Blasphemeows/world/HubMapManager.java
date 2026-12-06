@@ -282,7 +282,7 @@ public class HubMapManager implements Disposable {
             player.setY(playerSpawnY);
             player.setVelocityX(0f);
             player.setVelocityY(0f);
-            player.getAttributes().notifyCombatLog("Fell out of the hub. Returned to spawn.");
+            player.getAttributes().notifyCombatLog("Out of Bounds - Respawn");
         }
     }
 

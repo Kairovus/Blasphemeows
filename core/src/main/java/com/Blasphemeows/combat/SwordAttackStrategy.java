@@ -2,6 +2,7 @@ package com.Blasphemeows.combat;
 
 import com.Blasphemeows.player.Player;
 import com.Blasphemeows.state.AttackState;
+import com.Blasphemeows.systems.AudioManager;
 
 import java.util.List;
 
@@ -122,8 +123,10 @@ public class SwordAttackStrategy implements AttackStrategy {
         boolean finisher = (route.size() == 3 && route.get(0) == 'L' && route.get(1) == 'L')
                 || (route.size() == 2 && route.get(0) == 'H' && route.get(1) == 'H');
         player.getStateMachine().changeState(new AttackState(attack, hitbox, dex, finisher));
-        player.getAttributes().notifyCombatLog("🗡️ [" + player.getComboManager().getSequenceString() + "] " +
-                attack.getName() + " -> " + (int) finalDmg + " dmg!");
+        AudioManager.getInstance().playSfx(attack.isHeavy()
+                ? AudioManager.SoundEffect.SWORD_HEAVY
+                : AudioManager.SoundEffect.SWORD_LIGHT);
+        player.getAttributes().notifyCombatLog(attack.getName() + " " + (int) finalDmg);
     }
 
     @Override

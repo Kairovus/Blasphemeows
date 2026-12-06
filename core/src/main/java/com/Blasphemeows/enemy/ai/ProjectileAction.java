@@ -3,6 +3,7 @@ package com.Blasphemeows.enemy.ai;
 import com.Blasphemeows.combat.Projectile;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
  * Aksi ranged: telegraph (windup) lalu melempar proyektil. Mode lurus untuk shuriken/fireball,
@@ -130,6 +131,7 @@ public class ProjectileAction implements EnemyActionStrategy {
             vy = 0f;
         }
         self.spawnProjectile(new Projectile(spawnX, spawnY, vx, vy, damage, lifetime, true, type));
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_RANGED);
     }
 
     public boolean hasFired() {

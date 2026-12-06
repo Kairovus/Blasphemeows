@@ -2,6 +2,7 @@ package com.Blasphemeows.world;
 
 import com.badlogic.gdx.graphics.Color;
 import com.Blasphemeows.combat.AttackStrategy;
+import com.Blasphemeows.command.KeyBindings;
 import com.Blasphemeows.player.Player;
 
 /**
@@ -32,11 +33,11 @@ public class WeaponStation {
 
     public void interact(Player player) {
         player.setWeapon(weaponStrategy);
-        player.getAttributes().notifyCombatLog("⚔️ Equipped: " + weaponStrategy.getWeaponName());
     }
 
     public String getPromptText() {
-        return "⚔️ [F / ENTER] Equip " + weaponStrategy.getWeaponName();
+        String key = KeyBindings.getInstance().getKeyLabel(KeyBindings.Action.INTERACT);
+        return "[" + key + "] Equip " + weaponStrategy.getWeaponName();
     }
 
     public float getX() { return x; }

@@ -2,6 +2,7 @@ package com.Blasphemeows.combat;
 
 import com.Blasphemeows.player.Player;
 import com.Blasphemeows.state.AttackState;
+import com.Blasphemeows.systems.AudioManager;
 
 import java.util.List;
 
@@ -83,8 +84,11 @@ public class GreatswordAttackStrategy implements AttackStrategy {
 
         player.getComboManager().recordAttack(inputType);
         player.getStateMachine().changeState(new AttackState(attack, hitbox, dex));
-        player.getAttributes().notifyCombatLog("⚔️ [" + player.getComboManager().getSequenceString() + "] " +
-                attack.getName() + " -> " + (int) finalDmg + " dmg! " + (attack.canBreakShield() ? "(Shield-Breaker)" : ""));
+        AudioManager.getInstance().playSfx(attack.isHeavy()
+                ? AudioManager.SoundEffect.GREATSWORD_HEAVY
+                : AudioManager.SoundEffect.GREATSWORD_LIGHT);
+        player.getAttributes().notifyCombatLog(attack.getName() + " " + (int) finalDmg
+                + (attack.canBreakShield() ? " (Shield Break)" : ""));
     }
 
     @Override

@@ -3,6 +3,7 @@ package com.Blasphemeows.enemy.ai;
 import com.Blasphemeows.combat.Hitbox;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +26,7 @@ public class PillarAction implements EnemyActionStrategy {
 
     private final List<Hitbox> pillars = new ArrayList<Hitbox>();
     private final List<Boolean> landed = new ArrayList<Boolean>();
+    private final List<Boolean> erupted = new ArrayList<Boolean>();
     private float timer;
     private int spawned;
 
@@ -69,6 +71,7 @@ public class PillarAction implements EnemyActionStrategy {
             Hitbox pillar = new Hitbox(px, target.getY(), width, height, damage, telegraph, active, recovery, false);
             pillars.add(pillar);
             landed.add(Boolean.FALSE);
+            erupted.add(Boolean.FALSE);
             self.getExtraAttackHitboxes().add(pillar);
             spawned++;
         }
@@ -77,6 +80,10 @@ public class PillarAction implements EnemyActionStrategy {
         for (int i = 0; i < pillars.size(); i++) {
             Hitbox pillar = pillars.get(i);
             pillar.update(delta);
+            if (!erupted.get(i) && pillar.isDamageActive()) {
+                erupted.set(i, Boolean.TRUE);
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_FLAME);
+            }
             if (!landed.get(i) && pillar.isDamageActive()
                     && pillar.overlaps(target.getX(), target.getY(), target.getWidth(), target.getHeight())) {
                 landed.set(i, Boolean.TRUE); // satu pilar hanya mengenai sekali
@@ -92,6 +99,7 @@ public class PillarAction implements EnemyActionStrategy {
         self.getExtraAttackHitboxes().removeAll(pillars);
         pillars.clear();
         landed.clear();
+        erupted.clear();
     }
 
     @Override

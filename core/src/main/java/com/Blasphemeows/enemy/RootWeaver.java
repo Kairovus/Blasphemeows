@@ -5,6 +5,7 @@ import com.Blasphemeows.enemy.ai.ApproachState;
 import com.Blasphemeows.enemy.ai.EnemyActionStrategy;
 import com.Blasphemeows.enemy.ai.KeepDistanceMovement;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
  * Overgrown Spire - Special / Controller Enemy.
@@ -40,6 +41,7 @@ public class RootWeaver extends Enemy {
         private float zoneX;
         private float zoneY;
         private boolean trapped;
+        private boolean eruptSoundPlayed;
 
         @Override
         public boolean isInRange(Enemy self, Player target) {
@@ -54,6 +56,7 @@ public class RootWeaver extends Enemy {
         @Override
         public void begin(Enemy self, Player target) {
             trapped = false;
+            eruptSoundPlayed = false;
             zoneX = target.getX() + target.getWidth() / 2f - ZONE_WIDTH / 2f;
             zoneY = target.getY(); // akar tumbuh dari pijakan pemain (tanah atau platform)
             zone = new Hitbox(zoneX, zoneY, ZONE_WIDTH, ZONE_HEIGHT, 0f, 1.0f, 0.25f, 0.35f, false);
@@ -69,6 +72,10 @@ public class RootWeaver extends Enemy {
             zone.setPosition(zoneX, zoneY);
             zone.update(delta);
             self.setTelegraphing(zone.getCurrentPhase() == Hitbox.Phase.STARTUP);
+            if (!eruptSoundPlayed && zone.isDamageActive()) {
+                eruptSoundPlayed = true;
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_ROOT);
+            }
             if (!trapped && zone.isDamageActive()
                     && zone.overlaps(target.getX(), target.getY(), target.getWidth(), target.getHeight())) {
                 trapped = true;

@@ -46,7 +46,7 @@ public class Checkpoint {
         this.activated = true;
         player.getAttributes().restoreFullHealthAndStamina();
         SaveManager.getInstance().saveGame(player, this);
-        player.getAttributes().notifyCombatLog("🔥 Checkpoint Activated: " + name + " (Progression Saved & Restored!)");
+        player.getAttributes().notifyCombatLog("Saved - " + name);
     }
 
     public String getId() { return id; }

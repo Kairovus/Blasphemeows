@@ -2,6 +2,7 @@ package com.Blasphemeows.model;
 
 import com.Blasphemeows.core.GameManager;
 import com.Blasphemeows.observer.PlayerObserver;
+import com.Blasphemeows.systems.AudioManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -95,20 +96,25 @@ public class PlayerAttributes {
     public void addXP(int amount) {
         if (amount <= 0) return;
         currentXP += amount;
-        notifyCombatLog("✨ Gained +" + amount + " XP!");
+        notifyCombatLog("+" + amount + " XP");
 
+        boolean leveledUp = false;
         while (currentXP >= getNextLevelXP()) {
             currentXP -= getNextLevelXP();
             level++;
             attributePoints++;
-            notifyCombatLog("🌟 LEVEL UP! Reached Level " + level + "! (Earned 1 Attribute Point)");
+            leveledUp = true;
+            notifyCombatLog("Level " + level + " (+1 PT)");
+        }
+        if (leveledUp) {
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.LEVEL_UP);
         }
         notifyLevelChanged();
     }
 
     public boolean spendAttributePoint(AttributeType type) {
         if (attributePoints <= 0) {
-            notifyCombatLog("❌ No attribute points available! Level up to earn points.");
+            notifyCombatLog("No Points");
             return false;
         }
         attributePoints--;
@@ -136,22 +142,22 @@ public class PlayerAttributes {
 
     public boolean useHealCharge() {
         if (healCharges <= 0) {
-            notifyCombatLog("❌ No healing charges remaining! (0/" + maxHealCharges + ")");
+            notifyCombatLog("No Flasks");
             return false;
         }
         if (currentHP >= getMaxHP()) {
-            notifyCombatLog("HP already full! (" + currentHP + "/" + getMaxHP() + ")");
+            notifyCombatLog("HP Full");
             return false;
         }
         healCharges--;
         heal(healAmount);
-        notifyCombatLog("🧪 Used Healing Flask: +" + healAmount + " HP! (Remaining: " + healCharges + "/" + maxHealCharges + ")");
+        notifyCombatLog("+" + healAmount + " HP (" + healCharges + "/" + maxHealCharges + ")");
         return true;
     }
 
     public void refillHealCharges() {
         this.healCharges = maxHealCharges;
-        notifyCombatLog("✨ Healing flasks replenished (" + maxHealCharges + "/" + maxHealCharges + ")");
+        notifyCombatLog("Flasks " + maxHealCharges + "/" + maxHealCharges);
     }
 
     public void restoreFullHealthAndStamina() {
@@ -173,7 +179,7 @@ public class PlayerAttributes {
             }
             return true;
         }
-        notifyCombatLog("Not enough stamina! (Required: " + (int) cost + ", Available: " + (int) currentStamina + ")");
+        notifyCombatLog("Stamina " + (int) currentStamina + "/" + (int) cost);
         return false;
     }
 
@@ -208,7 +214,7 @@ public class PlayerAttributes {
             observer.onHealthChanged(currentHP, getMaxHP());
             observer.onStaminaChanged(currentStamina, getMaxStamina());
         }
-        notifyCombatLog("Upgraded " + type.getLabel() + "! (Current: " + getAttributeValue(type) + ")");
+        notifyCombatLog(type.getLabel() + " " + getAttributeValue(type));
     }
 
     public int getAttributeValue(AttributeType type) {

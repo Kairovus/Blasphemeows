@@ -5,6 +5,7 @@ import com.Blasphemeows.core.SaveManager;
 import com.Blasphemeows.net.ApiClient;
 import com.Blasphemeows.net.AuthSession;
 import com.Blasphemeows.score.ScoreTracker;
+import com.Blasphemeows.systems.AudioManager;
 import com.Blasphemeows.ui.MenuTheme;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
@@ -167,6 +168,7 @@ public class LoginScreen extends BaseMenuScreen {
             public void enter(InputEvent event, float x, float y, int pointer, Actor fromActor) {
                 if (!button.isDisabled()) {
                     marker.setVisible(true);
+                    AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_HOVER);
                 }
             }
 
@@ -184,6 +186,7 @@ public class LoginScreen extends BaseMenuScreen {
         loginButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
                 attemptLogin();
             }
         });
@@ -191,6 +194,7 @@ public class LoginScreen extends BaseMenuScreen {
         registerButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
                 game.showRegisterScreen();
             }
         });
@@ -198,6 +202,7 @@ public class LoginScreen extends BaseMenuScreen {
         guestButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
                 AuthSession.getInstance().enterGuestMode();
                 SaveManager.getInstance().refreshActiveLocalSave();
                 ScoreTracker.getInstance().onAccountChanged();

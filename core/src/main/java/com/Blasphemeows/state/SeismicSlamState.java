@@ -1,6 +1,7 @@
 package com.Blasphemeows.state;
 
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
  * SeismicSlamState: Unlocked from Ashen Foundry.
@@ -20,7 +21,8 @@ public class SeismicSlamState implements PlayerState {
         player.setVelocityY(280.0f); // Launch upward
         player.setGrounded(false);
         player.setInvincible(true);
-        player.getAttributes().notifyCombatLog("[Ability] Seismic Slam initiated!");
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ABILITY_SEISMIC_SLAM_CAST);
+        player.getAttributes().notifyCombatLog("Seismic Slam");
     }
 
     @Override
@@ -48,7 +50,8 @@ public class SeismicSlamState implements PlayerState {
                     // Unleash ground shockwave hitbox
                     float shockwaveDmg = 45.0f * player.getAttributes().getPhysicalDamageScaling();
                     player.spawnShockwave(shockwaveDmg, 160.0f, 40.0f);
-                    player.getAttributes().notifyCombatLog("💥 Seismic Slam IMPACT! Ground shockwave triggered!");
+                    AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ABILITY_SEISMIC_SLAM_IMPACT);
+                    player.getAttributes().notifyCombatLog("Slam Impact");
                 }
                 break;
 

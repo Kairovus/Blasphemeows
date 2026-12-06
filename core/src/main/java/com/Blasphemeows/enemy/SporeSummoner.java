@@ -4,6 +4,7 @@ import com.Blasphemeows.enemy.ai.ApproachState;
 import com.Blasphemeows.enemy.ai.EnemyActionStrategy;
 import com.Blasphemeows.enemy.ai.KeepDistanceMovement;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,6 +42,7 @@ public class SporeSummoner extends Enemy {
         SporeMinion minion = new SporeMinion(x + (facingRight ? 24f : -24f), groundY);
         minions.add(minion);
         queueSpawn(minion);
+        AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_SUMMON);
         System.out.println("[Spore Summoner] Summoned a toxic Spore Minion!");
     }
 

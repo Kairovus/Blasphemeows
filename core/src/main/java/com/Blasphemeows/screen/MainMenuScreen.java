@@ -6,6 +6,9 @@ import com.Blasphemeows.core.SaveManager;
 import com.Blasphemeows.net.ApiClient;
 import com.Blasphemeows.net.AuthSession;
 import com.Blasphemeows.score.ScoreTracker;
+import com.Blasphemeows.systems.AudioManager;
+import com.Blasphemeows.ui.AudioSettingsPopup;
+import com.Blasphemeows.ui.ControlsPopup;
 import com.Blasphemeows.ui.MenuSaveSummary;
 import com.Blasphemeows.ui.MenuTheme;
 import com.badlogic.gdx.Gdx;
@@ -50,8 +53,12 @@ public class MainMenuScreen extends BaseMenuScreen {
     private final TextButton newGameButton;
     private final TextButton leaderboardButton;
     private final TextButton profileButton;
+    private final TextButton controlsButton;
+    private final TextButton audioButton;
     private final TextButton authActionButton;
     private final TextButton quitButton;
+    private final ControlsPopup controlsPopup;
+    private final AudioSettingsPopup audioSettingsPopup;
 
     private final Image connectivityBar;
     private final Label connectivityLabel;
@@ -65,6 +72,7 @@ public class MainMenuScreen extends BaseMenuScreen {
 
     private ConnectionState connectionState = ConnectionState.CHECKING;
     private int selectedIndex = 0;
+    private boolean menuReady = false;
     private boolean disposed = false;
 
     public MainMenuScreen(Main game, String initialStatus) {
@@ -79,16 +87,20 @@ public class MainMenuScreen extends BaseMenuScreen {
         newGameButton = createFloatingMenuButton("New Game", menuStyle);
         leaderboardButton = createFloatingMenuButton("Leaderboard", menuStyle);
         profileButton = createFloatingMenuButton("Account / Profile", menuStyle);
+        controlsButton = createFloatingMenuButton("Controls", menuStyle);
+        audioButton = createFloatingMenuButton("Audio", menuStyle);
         authActionButton = createFloatingMenuButton("Logout", menuStyle);
         quitButton = createFloatingMenuButton("Quit", menuStyle);
 
         Table leftMenuTable = new Table();
         leftMenuTable.left().center();
-        addMenuRow(leftMenuTable, continueButton, 16f);
-        addMenuRow(leftMenuTable, newGameButton, 16f);
-        addMenuRow(leftMenuTable, leaderboardButton, 16f);
-        addMenuRow(leftMenuTable, profileButton, 16f);
-        addMenuRow(leftMenuTable, authActionButton, 16f);
+        addMenuRow(leftMenuTable, continueButton, 10f);
+        addMenuRow(leftMenuTable, newGameButton, 10f);
+        addMenuRow(leftMenuTable, leaderboardButton, 10f);
+        addMenuRow(leftMenuTable, profileButton, 10f);
+        addMenuRow(leftMenuTable, controlsButton, 10f);
+        addMenuRow(leftMenuTable, audioButton, 10f);
+        addMenuRow(leftMenuTable, authActionButton, 10f);
         addMenuRow(leftMenuTable, quitButton, 0f);
 
         Table rightBrandTable = new Table();
@@ -168,6 +180,26 @@ public class MainMenuScreen extends BaseMenuScreen {
 
         wireListeners();
 
+        controlsPopup = new ControlsPopup(theme, stage, new Runnable() {
+            @Override
+            public void run() {
+                controlsPopup.setVisible(false);
+                selectFirstEnabledItem();
+            }
+        });
+        controlsPopup.setVisible(false);
+        stage.addActor(controlsPopup.getRoot());
+
+        audioSettingsPopup = new AudioSettingsPopup(theme, new Runnable() {
+            @Override
+            public void run() {
+                audioSettingsPopup.setVisible(false);
+                selectFirstEnabledItem();
+            }
+        });
+        audioSettingsPopup.setVisible(false);
+        stage.addActor(audioSettingsPopup.getRoot());
+
         SaveManager.getInstance().setSyncStatusListener(new SaveManager.SyncStatusListener() {
             @Override
             public void onSyncStatusChanged(SaveManager.SyncStatus status) {
@@ -180,6 +212,7 @@ public class MainMenuScreen extends BaseMenuScreen {
 
         refreshMenuState();
         selectFirstEnabledItem();
+        menuReady = true;
     }
 
     private TextButton createFloatingMenuButton(String text, TextButton.TextButtonStyle style) {
@@ -216,6 +249,7 @@ public class MainMenuScreen extends BaseMenuScreen {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
                 if (!continueButton.isDisabled()) {
+                    AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
                     game.continueGame();
                 }
             }
@@ -224,6 +258,7 @@ public class MainMenuScreen extends BaseMenuScreen {
         newGameButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
                 handleNewGameClicked();
             }
         });
@@ -231,6 +266,7 @@ public class MainMenuScreen extends BaseMenuScreen {
         leaderboardButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
                 game.showLeaderboardScreen();
             }
         });
@@ -238,13 +274,31 @@ public class MainMenuScreen extends BaseMenuScreen {
         profileButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
                 showProfileDialog();
+            }
+        });
+
+        controlsButton.addListener(new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
+                controlsPopup.setVisible(true);
+            }
+        });
+
+        audioButton.addListener(new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
+                audioSettingsPopup.setVisible(true);
             }
         });
 
         authActionButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
                 if (AuthSession.getInstance().isLoggedIn()) {
                     SaveManager.getInstance().setSyncStatusListener(null);
                     AuthSession.getInstance().clear();
@@ -259,6 +313,7 @@ public class MainMenuScreen extends BaseMenuScreen {
         quitButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_BACK);
                 Gdx.app.exit();
             }
         });
@@ -266,6 +321,7 @@ public class MainMenuScreen extends BaseMenuScreen {
         submitPendingButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
                 submitPendingScore();
             }
         });
@@ -273,6 +329,7 @@ public class MainMenuScreen extends BaseMenuScreen {
         retrySyncButton.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
+                AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_CLICK);
                 retryConnectivityOrSync();
             }
         });
@@ -280,6 +337,18 @@ public class MainMenuScreen extends BaseMenuScreen {
         stage.addListener(new InputListener() {
             @Override
             public boolean keyDown(InputEvent event, int keycode) {
+                if (controlsPopup != null && controlsPopup.isVisible()) {
+                    if (keycode == Input.Keys.ESCAPE) {
+                        return controlsPopup.handleEscape();
+                    }
+                    return false;
+                }
+                if (audioSettingsPopup != null && audioSettingsPopup.isVisible()) {
+                    if (keycode == Input.Keys.ESCAPE) {
+                        return audioSettingsPopup.handleEscape();
+                    }
+                    return true;
+                }
                 if (hasOpenDialog()) {
                     return false;
                 }
@@ -337,13 +406,18 @@ public class MainMenuScreen extends BaseMenuScreen {
         if (index < 0 || index >= menuButtons.size()) {
             return;
         }
+        if (menuReady && index != selectedIndex) {
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.UI_HOVER);
+        }
         selectedIndex = index;
         for (int i = 0; i < menuMarkers.size(); i++) {
             boolean active = (i == index) && !menuButtons.get(i).isDisabled();
             menuMarkers.get(i).setVisible(active);
         }
         TextButton target = menuButtons.get(index);
-        if (!target.isDisabled() && !hasOpenDialog()) {
+        if (!target.isDisabled() && !hasOpenDialog()
+                && (controlsPopup == null || !controlsPopup.isVisible())
+                && (audioSettingsPopup == null || !audioSettingsPopup.isVisible())) {
             stage.setKeyboardFocus(target);
         }
     }

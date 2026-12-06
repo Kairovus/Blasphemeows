@@ -3,6 +3,7 @@ package com.Blasphemeows.enemy.ai;
 import com.Blasphemeows.combat.Hitbox;
 import com.Blasphemeows.enemy.Enemy;
 import com.Blasphemeows.player.Player;
+import com.Blasphemeows.systems.AudioManager;
 
 /**
  * Jerat akar dari tanah di posisi kaki pemain (dikunci saat mulai). Pemain yang masih di zona saat
@@ -21,6 +22,7 @@ public class RootSnareAction implements EnemyActionStrategy {
     private float zoneX;
     private float zoneY;
     private boolean trapped;
+    private boolean eruptSoundPlayed;
 
     public RootSnareAction(float zoneWidth, float zoneHeight, float telegraph, float active, float recovery,
                            float cooldown, float maxRange) {
@@ -46,6 +48,7 @@ public class RootSnareAction implements EnemyActionStrategy {
     @Override
     public void begin(Enemy self, Player target) {
         trapped = false;
+        eruptSoundPlayed = false;
         zoneX = target.getX() + target.getWidth() / 2f - zoneWidth / 2f;
         zoneY = target.getY();
         zone = new Hitbox(zoneX, zoneY, zoneWidth, zoneHeight, 0f, telegraph, active, recovery, false);
@@ -59,6 +62,10 @@ public class RootSnareAction implements EnemyActionStrategy {
         zone.setPosition(zoneX, zoneY);
         zone.update(delta);
         self.setTelegraphing(zone.getCurrentPhase() == Hitbox.Phase.STARTUP);
+        if (!eruptSoundPlayed && zone.isDamageActive()) {
+            eruptSoundPlayed = true;
+            AudioManager.getInstance().playSfx(AudioManager.SoundEffect.ENEMY_ROOT);
+        }
         if (!trapped && zone.isDamageActive()
                 && zone.overlaps(target.getX(), target.getY(), target.getWidth(), target.getHeight())) {
             trapped = true;
