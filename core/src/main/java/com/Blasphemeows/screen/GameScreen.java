@@ -53,6 +53,7 @@ import com.Blasphemeows.state.RootedState;
 import com.Blasphemeows.state.SeismicSlamState;
 import com.Blasphemeows.systems.AssetManager;
 import com.Blasphemeows.systems.ProjectileSprites;
+import com.Blasphemeows.ui.MenuTheme;
 import com.Blasphemeows.ui.NotificationPopup;
 import com.Blasphemeows.world.ArenaMapManager;
 import com.Blasphemeows.world.HubMapManager;
@@ -76,13 +77,16 @@ import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.scenes.scene2d.Actor;
+import com.badlogic.gdx.scenes.scene2d.InputEvent;
+import com.badlogic.gdx.scenes.scene2d.InputListener;
 import com.badlogic.gdx.scenes.scene2d.Stage;
+import com.badlogic.gdx.scenes.scene2d.ui.Image;
 import com.badlogic.gdx.scenes.scene2d.ui.Label;
-import com.badlogic.gdx.scenes.scene2d.ui.Dialog;
 import com.badlogic.gdx.scenes.scene2d.ui.Skin;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton;
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
+import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.ScreenViewport;
 
@@ -103,6 +107,7 @@ public class GameScreen extends ScreenAdapter {
     private final ShapeRenderer shapeRenderer;
     private final BitmapFont font;
     private final Skin skin;
+    private final MenuTheme theme;
 
     private final OrthographicCamera worldCamera;
     private final OrthographicCamera uiCamera;
@@ -118,7 +123,18 @@ public class GameScreen extends ScreenAdapter {
     private final NotificationPopup notificationPopup;
     private final Stage pauseStage;
     private final Stage checkpointStage;
-    private Dialog checkpointDialog;
+    private final Stage upgradeStage;
+    private boolean checkpointPopupOpen = false;
+
+    private Label upgradePointsLabel;
+    private TextButton vitalityBtn;
+    private TextButton strengthBtn;
+    private TextButton enduranceBtn;
+    private TextButton dexterityBtn;
+    private Label vitalityValueLabel;
+    private Label strengthValueLabel;
+    private Label enduranceValueLabel;
+    private Label dexterityValueLabel;
 
     private EnemyFactory currentEnemyFactory;
     private boolean debugRender = false;
@@ -264,6 +280,7 @@ public class GameScreen extends ScreenAdapter {
         this.shapeRenderer = game.getShapeRenderer();
         this.font = game.getFont();
         this.skin = game.getSkin();
+        this.theme = game.getMenuTheme();
 
         this.worldCamera = new OrthographicCamera();
         this.worldCamera.setToOrtho(false, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
@@ -310,6 +327,7 @@ public class GameScreen extends ScreenAdapter {
         initRegionBackgrounds();
         this.pauseStage = buildPauseStage();
         this.checkpointStage = new Stage(new ScreenViewport(), batch);
+        this.upgradeStage = buildUpgradeStage();
 
         boolean loaded = continueSave && SaveManager.getInstance().loadGame(player);
         if (loaded) {
@@ -416,29 +434,72 @@ public class GameScreen extends ScreenAdapter {
         }
     }
 
+    private TextButton createFloatingPopupButton(String text, TextButton.TextButtonStyle style) {
+        TextButton button = new TextButton(text, style);
+        button.align(Align.left);
+        button.getLabel().setAlignment(Align.left);
+        return button;
+    }
+
+    private void addFloatingPopupRow(Table parent, final TextButton button, float bottomPad) {
+        final Label marker = new Label("-", theme.createLabelStyle(theme.getPopupItemFont(), MenuTheme.BONE_HOVER));
+        marker.setAlignment(Align.left);
+        marker.setVisible(false);
+
+        button.addListener(new InputListener() {
+            @Override
+            public void enter(InputEvent event, float x, float y, int pointer, Actor fromActor) {
+                if (!button.isDisabled()) {
+                    marker.setVisible(true);
+                }
+            }
+
+            @Override
+            public void exit(InputEvent event, float x, float y, int pointer, Actor toActor) {
+                marker.setVisible(false);
+            }
+        });
+
+        parent.add(marker).width(18f).left().padBottom(bottomPad);
+        parent.add(button).left().padBottom(bottomPad).row();
+    }
+
     private Stage buildPauseStage() {
         Stage stage = new Stage(new ScreenViewport(), batch);
-        Table root = new Table(skin);
+        Table root = new Table();
         root.setFillParent(true);
         stage.addActor(root);
 
-        Table panel = new Table(skin);
-        panel.setBackground("window");
-        panel.pad(26f);
+        Table panel = new Table();
+        panel.setBackground(theme.createPopupPanelDrawable());
+        panel.pad(28f, 38f, 26f, 38f);
+        panel.left();
 
-        Label.LabelStyle titleStyle = new Label.LabelStyle(skin.getFont("window"), Color.GOLD);
-        Label title = new Label("PAUSED", titleStyle);
-        Label identity = new Label("Account: " + AuthSession.getInstance().getDisplayIdentity(), skin, "white");
+        Label title = new Label("PAUSED", theme.createLabelStyle(theme.getMenuItemFont(), MenuTheme.BONE_HOVER));
+        title.setAlignment(Align.left);
 
-        TextButton resumeBtn = new TextButton("Resume", skin);
-        TextButton saveBtn = new TextButton("Save Progress", skin);
-        TextButton menuBtn = new TextButton("Save & Main Menu", skin);
+        Label identity = new Label("Account: " + AuthSession.getInstance().getDisplayIdentity(),
+                theme.createLabelStyle(theme.getSmallFont(), MenuTheme.MUTED_TEXT));
+        identity.setAlignment(Align.left);
 
-        panel.add(title).padBottom(8f).row();
-        panel.add(identity).padBottom(16f).row();
-        panel.add(resumeBtn).width(240f).height(36f).padBottom(8f).row();
-        panel.add(saveBtn).width(240f).height(36f).padBottom(8f).row();
-        panel.add(menuBtn).width(240f).height(36f).row();
+        Image divider = new Image(theme.getWhitePixelDrawable());
+        divider.setColor(new Color(0.87f, 0.84f, 0.77f, 0.45f));
+
+        TextButton.TextButtonStyle btnStyle = theme.createFloatingPopupButtonStyle();
+        TextButton resumeBtn = createFloatingPopupButton("Resume", btnStyle);
+        TextButton saveBtn = createFloatingPopupButton("Save Progress", btnStyle);
+        TextButton menuBtn = createFloatingPopupButton("Save & Main Menu", btnStyle);
+
+        Label hint = new Label("ESC - Resume", theme.createLabelStyle(theme.getSmallFont(), MenuTheme.MUTED_TEXT));
+        hint.setAlignment(Align.left);
+
+        panel.add(title).colspan(2).left().padBottom(4f).row();
+        panel.add(identity).colspan(2).left().padBottom(10f).row();
+        panel.add(divider).colspan(2).width(290f).height(2f).left().padBottom(16f).row();
+        addFloatingPopupRow(panel, resumeBtn, 12f);
+        addFloatingPopupRow(panel, saveBtn, 12f);
+        addFloatingPopupRow(panel, menuBtn, 14f);
+        panel.add(hint).colspan(2).left().row();
 
         root.add(panel).center();
 
@@ -471,19 +532,170 @@ public class GameScreen extends ScreenAdapter {
         return stage;
     }
 
+    private Stage buildUpgradeStage() {
+        Stage stage = new Stage(new ScreenViewport(), batch);
+        Table root = new Table();
+        root.setFillParent(true);
+        stage.addActor(root);
+
+        Table panel = new Table();
+        panel.setBackground(theme.createPopupPanelDrawable());
+        panel.pad(26f, 36f, 24f, 36f);
+        panel.left();
+
+        Label title = new Label("UPGRADE ALTAR", theme.createLabelStyle(theme.getMenuItemFont(), MenuTheme.BONE_HOVER));
+        title.setAlignment(Align.left);
+
+        upgradePointsLabel = new Label("Available Points: 0   -   Level 1",
+                theme.createLabelStyle(theme.getInfoFont(), MenuTheme.MUTED_TEXT));
+        upgradePointsLabel.setAlignment(Align.left);
+
+        Image divider = new Image(theme.getWhitePixelDrawable());
+        divider.setColor(MenuTheme.CONN_GREEN_BAR);
+
+        TextButton.TextButtonStyle btnStyle = theme.createFloatingPopupButtonStyle();
+        vitalityBtn = createFloatingPopupButton("[1] Vitality", btnStyle);
+        strengthBtn = createFloatingPopupButton("[2] Strength", btnStyle);
+        enduranceBtn = createFloatingPopupButton("[3] Endurance", btnStyle);
+        dexterityBtn = createFloatingPopupButton("[4] Dexterity", btnStyle);
+
+        vitalityValueLabel = new Label("", theme.createLabelStyle(theme.getInfoFont(), MenuTheme.MUTED_TEXT));
+        strengthValueLabel = new Label("", theme.createLabelStyle(theme.getInfoFont(), MenuTheme.MUTED_TEXT));
+        enduranceValueLabel = new Label("", theme.createLabelStyle(theme.getInfoFont(), MenuTheme.MUTED_TEXT));
+        dexterityValueLabel = new Label("", theme.createLabelStyle(theme.getInfoFont(), MenuTheme.MUTED_TEXT));
+
+        TextButton closeBtn = createFloatingPopupButton("Close Altar", btnStyle);
+        Label hint = new Label("Keys [1-4] Allocate   -   [F / ESC] Close",
+                theme.createLabelStyle(theme.getSmallFont(), MenuTheme.MUTED_TEXT));
+        hint.setAlignment(Align.left);
+
+        panel.add(title).colspan(3).left().padBottom(4f).row();
+        panel.add(upgradePointsLabel).colspan(3).left().padBottom(10f).row();
+        panel.add(divider).colspan(3).width(470f).height(2f).left().padBottom(14f).row();
+
+        addUpgradeStatRow(panel, vitalityBtn, vitalityValueLabel, AttributeType.VITALITY, 10f);
+        addUpgradeStatRow(panel, strengthBtn, strengthValueLabel, AttributeType.STRENGTH, 10f);
+        addUpgradeStatRow(panel, enduranceBtn, enduranceValueLabel, AttributeType.ENDURANCE, 10f);
+        addUpgradeStatRow(panel, dexterityBtn, dexterityValueLabel, AttributeType.DEXTERITY, 16f);
+
+        final Label closeMarker = new Label("-", theme.createLabelStyle(theme.getPopupItemFont(), MenuTheme.BONE_HOVER));
+        closeMarker.setAlignment(Align.left);
+        closeMarker.setVisible(false);
+        closeBtn.addListener(new InputListener() {
+            @Override
+            public void enter(InputEvent event, float x, float y, int pointer, Actor fromActor) {
+                closeMarker.setVisible(true);
+            }
+
+            @Override
+            public void exit(InputEvent event, float x, float y, int pointer, Actor toActor) {
+                closeMarker.setVisible(false);
+            }
+        });
+        closeBtn.addListener(new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent event, Actor actor) {
+                if (upgradeStation != null) {
+                    upgradeStation.closeMenu();
+                    syncInputProcessor();
+                }
+            }
+        });
+
+        panel.add(closeMarker).width(18f).left().padBottom(12f);
+        panel.add(closeBtn).colspan(2).left().padBottom(12f).row();
+        panel.add(hint).colspan(3).left().row();
+
+        root.add(panel).center();
+        return stage;
+    }
+
+    private void addUpgradeStatRow(Table parent, final TextButton statBtn, Label valueLabel,
+            final AttributeType type, float bottomPad) {
+        final Label marker = new Label("-", theme.createLabelStyle(theme.getPopupItemFont(), MenuTheme.BONE_HOVER));
+        marker.setAlignment(Align.left);
+        marker.setVisible(false);
+
+        statBtn.addListener(new InputListener() {
+            @Override
+            public void enter(InputEvent event, float x, float y, int pointer, Actor fromActor) {
+                if (!statBtn.isDisabled()) {
+                    marker.setVisible(true);
+                }
+            }
+
+            @Override
+            public void exit(InputEvent event, float x, float y, int pointer, Actor toActor) {
+                marker.setVisible(false);
+            }
+        });
+        statBtn.addListener(new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent event, Actor actor) {
+                if (!statBtn.isDisabled()) {
+                    applyStatUpgrade(type);
+                }
+            }
+        });
+
+        valueLabel.setAlignment(Align.right);
+        parent.add(marker).width(18f).left().padBottom(bottomPad);
+        parent.add(statBtn).left().padRight(24f).padBottom(bottomPad);
+        parent.add(valueLabel).expandX().right().padBottom(bottomPad).row();
+    }
+
+    private void refreshUpgradePopup() {
+        PlayerAttributes attr = player.getAttributes();
+        int points = attr.getAttributePoints();
+        upgradePointsLabel.setText("Available Points: " + points + "   -   Level " + attr.getLevel());
+        upgradePointsLabel.setColor(points > 0 ? MenuTheme.CONN_CHECKING : MenuTheme.MUTED_TEXT);
+
+        vitalityValueLabel.setText(attr.getVitality() + "  -  Max HP " + attr.getMaxHP());
+        strengthValueLabel.setText(attr.getStrength() + "  -  Phys Dmg "
+                + String.format("%.0f%%", attr.getPhysicalDamageScaling() * 100));
+        enduranceValueLabel.setText(attr.getEndurance() + "  -  Max SP " + (int) attr.getMaxStamina());
+        dexterityValueLabel.setText(attr.getDexterity() + "  -  Recovery "
+                + String.format("%.0f%%", attr.getRecoverySpeedMultiplier() * 100));
+
+        boolean noPoints = points <= 0;
+        vitalityBtn.setDisabled(noPoints);
+        strengthBtn.setDisabled(noPoints);
+        enduranceBtn.setDisabled(noPoints);
+        dexterityBtn.setDisabled(noPoints);
+    }
+
+    private void applyStatUpgrade(AttributeType type) {
+        if (upgradeStation != null && upgradeStation.upgrade(player, type)) {
+            SaveManager.getInstance().saveGame(player, null);
+            refreshUpgradePopup();
+        }
+    }
+
+    private void syncInputProcessor() {
+        if (paused) {
+            Gdx.input.setInputProcessor(checkpointPopupOpen ? checkpointStage : pauseStage);
+        } else if (upgradeStation != null && upgradeStation.isMenuOpen()) {
+            Gdx.input.setInputProcessor(upgradeStage);
+        } else {
+            Gdx.input.setInputProcessor(null);
+        }
+    }
+
     private void setPaused(boolean paused) {
         this.paused = paused;
-        Gdx.input.setInputProcessor(paused ? (checkpointDialog != null ? checkpointStage : pauseStage) : null);
+        syncInputProcessor();
     }
 
     @Override
     public void show() {
-        Gdx.input.setInputProcessor(paused ? (checkpointDialog != null ? checkpointStage : pauseStage) : null);
+        syncInputProcessor();
     }
 
     @Override
     public void hide() {
-        if (Gdx.input.getInputProcessor() == pauseStage || Gdx.input.getInputProcessor() == checkpointStage) {
+        if (Gdx.input.getInputProcessor() == pauseStage
+                || Gdx.input.getInputProcessor() == checkpointStage
+                || Gdx.input.getInputProcessor() == upgradeStage) {
             Gdx.input.setInputProcessor(null);
         }
     }
@@ -496,6 +708,7 @@ public class GameScreen extends ScreenAdapter {
         uiCamera.setToOrtho(false, width, height);
         pauseStage.getViewport().update(width, height, true);
         checkpointStage.getViewport().update(width, height, true);
+        upgradeStage.getViewport().update(width, height, true);
         if (player != null)
             snapCameraToPlayer();
     }
@@ -542,6 +755,7 @@ public class GameScreen extends ScreenAdapter {
         player.setGrounded(true);
 
         snapCameraToPlayer();
+        syncInputProcessor();
         player.getAttributes().notifyCombatLog("Entered: " + region.getDisplayName());
     }
 
@@ -714,6 +928,10 @@ public class GameScreen extends ScreenAdapter {
         // 2. Upgrade Altar interaction
         if (upgradeStation != null && upgradeStation.isPlayerNearby(px, py)) {
             upgradeStation.toggleMenu();
+            if (upgradeStation.isMenuOpen()) {
+                refreshUpgradePopup();
+            }
+            syncInputProcessor();
             return;
         }
 
@@ -752,35 +970,102 @@ public class GameScreen extends ScreenAdapter {
 
     private void showCheckpointOptions(final Checkpoint checkpoint) {
         checkpointStage.clear();
-        Dialog dialog = new Dialog("Checkpoint", skin, "dialog") {
+        Table root = new Table();
+        root.setFillParent(true);
+        checkpointStage.addActor(root);
+
+        Table panel = new Table();
+        panel.setBackground(theme.createPopupPanelDrawable());
+        panel.pad(28f, 38f, 26f, 38f);
+        panel.left();
+
+        Label title = new Label("CHECKPOINT", theme.createLabelStyle(theme.getMenuItemFont(), MenuTheme.BONE_HOVER));
+        title.setAlignment(Align.left);
+
+        Label nameLabel = new Label(checkpoint.getName(),
+                theme.createLabelStyle(theme.getInfoFont(), MenuTheme.CONN_CHECKING));
+        nameLabel.setAlignment(Align.left);
+
+        String promptText = lastActivatedCheckpoint == null
+                ? "Save your progress at this checkpoint?"
+                : "Save here or travel to " + lastActivatedCheckpoint.getName() + "?";
+        Label prompt = new Label(promptText, theme.createLabelStyle(theme.getSmallFont(), MenuTheme.MUTED_TEXT));
+        prompt.setWrap(true);
+        prompt.setAlignment(Align.left);
+
+        Image divider = new Image(theme.getWhitePixelDrawable());
+        divider.setColor(MenuTheme.CONN_CHECKING);
+
+        TextButton.TextButtonStyle btnStyle = theme.createFloatingPopupButtonStyle();
+        TextButton saveBtn = createFloatingPopupButton("Save Here", btnStyle);
+        TextButton travelBtn = lastActivatedCheckpoint != null
+                ? createFloatingPopupButton("Teleport to Last Checkpoint", btnStyle)
+                : null;
+        TextButton hubBtn = checkpoint.getRegion() != GameManager.Region.TUTORIAL_HUB
+                ? createFloatingPopupButton("Teleport to Main Hub", btnStyle)
+                : null;
+        TextButton cancelBtn = createFloatingPopupButton("Cancel", btnStyle);
+
+        Label hint = new Label("ESC - Close", theme.createLabelStyle(theme.getSmallFont(), MenuTheme.MUTED_TEXT));
+        hint.setAlignment(Align.left);
+
+        panel.add(title).colspan(2).left().padBottom(4f).row();
+        panel.add(nameLabel).colspan(2).left().padBottom(4f).row();
+        panel.add(prompt).colspan(2).width(360f).left().padBottom(10f).row();
+        panel.add(divider).colspan(2).width(360f).height(2f).left().padBottom(14f).row();
+
+        addFloatingPopupRow(panel, saveBtn, 10f);
+        if (travelBtn != null) {
+            addFloatingPopupRow(panel, travelBtn, 10f);
+        }
+        if (hubBtn != null) {
+            addFloatingPopupRow(panel, hubBtn, 10f);
+        }
+        addFloatingPopupRow(panel, cancelBtn, 14f);
+        panel.add(hint).colspan(2).left().row();
+
+        root.add(panel).center();
+
+        saveBtn.addListener(new ChangeListener() {
             @Override
-            protected void result(Object result) {
-                checkpointDialog = null;
-                setPaused(false);
-                if ("save".equals(result)) {
-                    saveAtCheckpoint(checkpoint);
-                } else if ("travel".equals(result)) {
+            public void changed(ChangeEvent event, Actor actor) {
+                closeCheckpointPopup();
+                saveAtCheckpoint(checkpoint);
+            }
+        });
+        if (travelBtn != null) {
+            travelBtn.addListener(new ChangeListener() {
+                @Override
+                public void changed(ChangeEvent event, Actor actor) {
+                    closeCheckpointPopup();
                     teleportToLastCheckpoint();
-                } else if ("hub".equals(result)) {
+                }
+            });
+        }
+        if (hubBtn != null) {
+            hubBtn.addListener(new ChangeListener() {
+                @Override
+                public void changed(ChangeEvent event, Actor actor) {
+                    closeCheckpointPopup();
                     teleportToMainHubCheckpoint();
                 }
+            });
+        }
+        cancelBtn.addListener(new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent event, Actor actor) {
+                closeCheckpointPopup();
             }
-        };
-        dialog.text(lastActivatedCheckpoint == null
-                ? "Save your progress at this checkpoint?"
-                : "Save here or travel to " + lastActivatedCheckpoint.getName() + "?");
-        dialog.button("Save Here", "save");
-        if (lastActivatedCheckpoint != null) {
-            dialog.button("Teleport to Last Checkpoint", "travel");
-        }
-        if (checkpoint.getRegion() != GameManager.Region.TUTORIAL_HUB) {
-            dialog.button("Teleport to Main Hub", "hub");
-        }
-        dialog.button("Cancel", "cancel");
+        });
 
-        checkpointDialog = dialog;
-        dialog.show(checkpointStage);
+        checkpointPopupOpen = true;
         setPaused(true);
+    }
+
+    private void closeCheckpointPopup() {
+        checkpointPopupOpen = false;
+        checkpointStage.clear();
+        setPaused(false);
     }
 
     private void saveAtCheckpoint(Checkpoint checkpoint) {
@@ -849,16 +1134,26 @@ public class GameScreen extends ScreenAdapter {
         worldCamera.update();
     }
 
+    private void drawModalScrim(float alpha) {
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapeRenderer.setProjectionMatrix(uiCamera.combined);
+        shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
+        shapeRenderer.setColor(0f, 0f, 0f, alpha);
+        shapeRenderer.rect(0, 0, uiCamera.viewportWidth, uiCamera.viewportHeight);
+        shapeRenderer.end();
+    }
+
     @Override
     public void render(float delta) {
         if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
-            if (checkpointDialog != null) {
-                checkpointDialog.hide();
-                checkpointDialog = null;
-                setPaused(false);
+            if (checkpointPopupOpen) {
+                closeCheckpointPopup();
                 return;
             } else if (upgradeStation != null && upgradeStation.isMenuOpen()) {
                 upgradeStation.closeMenu();
+                syncInputProcessor();
+                return;
             } else {
                 setPaused(!paused);
                 return;
@@ -875,21 +1170,19 @@ public class GameScreen extends ScreenAdapter {
         notificationPopup.render(shapeRenderer, batch, skin.getFont("subtitle"), font, uiCamera);
 
         if (paused) {
-            Gdx.gl.glEnable(GL20.GL_BLEND);
-            Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-            shapeRenderer.setProjectionMatrix(uiCamera.combined);
-            shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
-            shapeRenderer.setColor(0f, 0f, 0f, 0.55f);
-            shapeRenderer.rect(0, 0, uiCamera.viewportWidth, uiCamera.viewportHeight);
-            shapeRenderer.end();
-
-            if (checkpointDialog != null) {
+            drawModalScrim(0.78f);
+            if (checkpointPopupOpen) {
                 checkpointStage.act(delta);
                 checkpointStage.draw();
             } else {
                 pauseStage.act(delta);
                 pauseStage.draw();
             }
+        } else if (upgradeStation != null && upgradeStation.isMenuOpen()) {
+            refreshUpgradePopup();
+            drawModalScrim(0.72f);
+            upgradeStage.act(delta);
+            upgradeStage.draw();
         }
     }
 
@@ -2535,19 +2828,6 @@ public class GameScreen extends ScreenAdapter {
             shapeRenderer.setColor(Color.GOLD);
             shapeRenderer.rect(bossBarX, bossBarY - 8, bossBarW * Math.min(1f, activeBoss.getPoiseRatio()), 4);
         }
-
-        if (upgradeStation != null && upgradeStation.isMenuOpen()) {
-            float modalW = 460f;
-            float modalH = 210f;
-            float modalX = (uiCamera.viewportWidth - modalW) / 2f;
-            float modalY = (uiCamera.viewportHeight - modalH) / 2f;
-
-            shapeRenderer.setColor(new Color(0.06f, 0.08f, 0.12f, 0.95f));
-            shapeRenderer.rect(modalX, modalY, modalW, modalH);
-
-            shapeRenderer.setColor(Color.FOREST);
-            shapeRenderer.rect(modalX, modalY + modalH - 6, modalW, 6);
-        }
         shapeRenderer.end();
 
         batch.setProjectionMatrix(uiCamera.combined);
@@ -2612,38 +2892,6 @@ public class GameScreen extends ScreenAdapter {
         font.draw(batch,
                 "[F4] Final Region: " + (gm.isFinalRegionUnlocked() ? "PORTAL UNLOCKED" : "SEALED (Need 3 regions)"),
                 rightX, barY - 80);
-
-        if (upgradeStation != null && upgradeStation.isMenuOpen()) {
-            float modalW = 460f;
-            float modalH = 210f;
-            float modalX = (uiCamera.viewportWidth - modalW) / 2f;
-            float modalY = (uiCamera.viewportHeight - modalH) / 2f;
-
-            font.setColor(Color.GREEN);
-            font.draw(batch, "=== CHARACTER UPGRADE ALTAR ===", modalX + 90f, modalY + modalH - 20f);
-            font.setColor(Color.GOLD);
-            font.draw(batch,
-                    "Available Attribute Points: " + attr.getAttributePoints() + " | Level: " + attr.getLevel(),
-                    modalX + 30f, modalY + modalH - 45f);
-
-            font.setColor(Color.WHITE);
-            font.draw(batch, "[1] Vitality:  " + attr.getVitality() + " -> Increases Max HP (" + attr.getMaxHP() + ")",
-                    modalX + 30f, modalY + modalH - 75f);
-            font.draw(batch,
-                    "[2] Strength:  " + attr.getStrength() + " -> Primary Phys Dmg ("
-                            + String.format("%.0f%%", attr.getPhysicalDamageScaling() * 100) + ")",
-                    modalX + 30f, modalY + modalH - 95f);
-            font.draw(batch,
-                    "[3] Endurance: " + attr.getEndurance() + " -> Max Stamina (" + (int) attr.getMaxStamina() + ")",
-                    modalX + 30f, modalY + modalH - 115f);
-            font.draw(batch,
-                    "[4] Dexterity: " + attr.getDexterity() + " -> Reduces Recovery ("
-                            + String.format("%.0f%% speed", attr.getRecoverySpeedMultiplier() * 100) + ")",
-                    modalX + 30f, modalY + modalH - 135f);
-
-            font.setColor(Color.LIGHT_GRAY);
-            font.draw(batch, "Press [1 - 4] to Allocate Points | [F / ESC] Close Altar", modalX + 40f, modalY + 30f);
-        }
 
         float botY = groundY - 15f;
         font.setColor(Color.LIGHT_GRAY);
@@ -2777,20 +3025,16 @@ public class GameScreen extends ScreenAdapter {
 
         if (upgradeStation != null && upgradeStation.isMenuOpen()) {
             if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_1)) {
-                if (upgradeStation.upgrade(player, AttributeType.VITALITY))
-                    SaveManager.getInstance().saveGame(player, null);
+                applyStatUpgrade(AttributeType.VITALITY);
             }
             if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_2)) {
-                if (upgradeStation.upgrade(player, AttributeType.STRENGTH))
-                    SaveManager.getInstance().saveGame(player, null);
+                applyStatUpgrade(AttributeType.STRENGTH);
             }
             if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_3)) {
-                if (upgradeStation.upgrade(player, AttributeType.ENDURANCE))
-                    SaveManager.getInstance().saveGame(player, null);
+                applyStatUpgrade(AttributeType.ENDURANCE);
             }
             if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_4)) {
-                if (upgradeStation.upgrade(player, AttributeType.DEXTERITY))
-                    SaveManager.getInstance().saveGame(player, null);
+                applyStatUpgrade(AttributeType.DEXTERITY);
             }
         }
 
@@ -2864,5 +3108,6 @@ public class GameScreen extends ScreenAdapter {
         notificationPopup.dispose();
         pauseStage.dispose();
         checkpointStage.dispose();
+        upgradeStage.dispose();
     }
 }

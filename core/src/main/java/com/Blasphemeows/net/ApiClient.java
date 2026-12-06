@@ -136,6 +136,65 @@ public final class ApiClient {
         send("GET", "/api/leaderboard?limit=10", null, false, wrapCallback(callback, false));
     }
 
+    /**
+     * Lightweight unauthenticated probe against a permitted backend endpoint
+     * to determine live server connectivity for the main menu indicator.
+     */
+    public void checkConnectivity(final ConnectivityCallback callback) {
+        HttpRequestBuilder builder = new HttpRequestBuilder();
+        Net.HttpRequest request = builder
+                .newRequest()
+                .method("GET")
+                .url(baseUrl + "/api/leaderboard?limit=1")
+                .header("Accept", "application/json")
+                .timeout(3500)
+                .build();
+
+        Gdx.net.sendHttpRequest(request, new Net.HttpResponseListener() {
+            @Override
+            public void handleHttpResponse(Net.HttpResponse httpResponse) {
+                final int status = httpResponse.getStatus().getStatusCode();
+                final boolean ok = status >= 200 && status < 300;
+                final String detail = ok ? null : extractMessage(httpResponse.getResultAsString(), "HTTP " + status);
+                runOnGameThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (callback != null) {
+                            callback.onResult(ok, detail);
+                        }
+                    }
+                });
+            }
+
+            @Override
+            public void failed(Throwable t) {
+                final String detail = (t != null && t.getMessage() != null && !t.getMessage().isEmpty())
+                        ? t.getMessage()
+                        : "Unable to reach server";
+                runOnGameThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (callback != null) {
+                            callback.onResult(false, detail);
+                        }
+                    }
+                });
+            }
+
+            @Override
+            public void cancelled() {
+                runOnGameThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (callback != null) {
+                            callback.onResult(false, "Request cancelled");
+                        }
+                    }
+                });
+            }
+        });
+    }
+
     private void postAuth(String path, final String username, String password, final ApiCallback callback) {
         String body = "{\"username\":\"" + escapeJson(username) + "\",\"password\":\"" + escapeJson(password) + "\"}";
         send("POST", path, body, false, new RawResponseCallback() {
@@ -291,5 +350,9 @@ public final class ApiClient {
 
     public interface SessionValidationCallback {
         void onValidated(boolean valid, boolean networkError, String message);
+    }
+
+    public interface ConnectivityCallback {
+        void onResult(boolean connected, String detail);
     }
 }

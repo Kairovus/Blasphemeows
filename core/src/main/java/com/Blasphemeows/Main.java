@@ -11,6 +11,7 @@ import com.Blasphemeows.screen.LoginScreen;
 import com.Blasphemeows.screen.MainMenuScreen;
 import com.Blasphemeows.screen.RegisterScreen;
 import com.Blasphemeows.systems.AssetManager;
+import com.Blasphemeows.ui.MenuTheme;
 import com.badlogic.gdx.Game;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Screen;
@@ -29,6 +30,7 @@ public class Main extends Game {
     private ShapeRenderer shapeRenderer;
     private BitmapFont font;
     private Skin skin;
+    private MenuTheme menuTheme;
 
     @Override
     public void create() {
@@ -36,6 +38,7 @@ public class Main extends Game {
         shapeRenderer = new ShapeRenderer();
         font = new BitmapFont();
         skin = new Skin(Gdx.files.internal("ui/uiskin.json"));
+        menuTheme = new MenuTheme(skin);
         AssetManager.getInstance().init();
 
         boolean hasSavedSession = AuthSession.getInstance().restore();
@@ -53,6 +56,7 @@ public class Main extends Game {
                         return;
                     }
                     if (valid) {
+                        menu.setConnectionState(true, null);
                         menu.setStatusMessage("Session verified for " + AuthSession.getInstance().getUsername() + ". Syncing cloud save...", Color.SKY);
                         SaveManager.getInstance().synchronizeAfterAuth(new SaveManager.SyncCallback() {
                             @Override
@@ -60,6 +64,7 @@ public class Main extends Game {
                                 if (getScreen() != menu) {
                                     return;
                                 }
+                                menu.setConnectionState(synced, synced ? null : statusMessage);
                                 menu.setStatusMessage("Signed in as " + AuthSession.getInstance().getUsername() + ". " + statusMessage,
                                         synced ? Color.LIME : Color.GOLD);
                             }
@@ -67,6 +72,7 @@ public class Main extends Game {
                     } else if (!networkError) {
                         showLoginScreen(message != null ? message : "Session expired. Please sign in again.");
                     } else {
+                        menu.setConnectionState(false, message);
                         menu.setStatusMessage("Server unreachable; offline mode active (" + message + ").", Color.GOLD);
                     }
                 }
@@ -180,12 +186,20 @@ public class Main extends Game {
         return skin;
     }
 
+    public MenuTheme getMenuTheme() {
+        return menuTheme;
+    }
+
     @Override
     public void dispose() {
         Screen current = getScreen();
         setScreen(null);
         if (current != null) {
             current.dispose();
+        }
+        if (menuTheme != null) {
+            menuTheme.dispose();
+            menuTheme = null;
         }
         if (skin != null) {
             skin.dispose();

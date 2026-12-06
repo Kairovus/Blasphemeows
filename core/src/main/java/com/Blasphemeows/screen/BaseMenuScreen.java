@@ -20,6 +20,7 @@ public abstract class BaseMenuScreen extends ScreenAdapter {
     protected final Skin skin;
     protected final Stage stage;
     protected final Table rootTable;
+    protected final Color backgroundColor = new Color(0.07f, 0.08f, 0.12f, 1f);
 
     protected BaseMenuScreen(Main game) {
         this.game = game;
@@ -60,7 +61,7 @@ public abstract class BaseMenuScreen extends ScreenAdapter {
 
     @Override
     public void render(float delta) {
-        ScreenUtils.clear(0.07f, 0.08f, 0.12f, 1f);
+        ScreenUtils.clear(backgroundColor);
         stage.act(delta);
         stage.draw();
     }
