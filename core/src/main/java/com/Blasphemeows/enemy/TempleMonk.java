@@ -19,9 +19,11 @@ public class TempleMonk extends Enemy {
     public TempleMonk(float x, float y) {
         super("Corrupted Monk", x, y, 32f, 48f, 65, 110f);
 
-        ApproachState approach = new ApproachState("Monk Approach", new ChaseMovement(36f));
+        ApproachState approach = new ApproachState("Monk Approach",
+                new ChaseMovement(36f, ChaseMovement.SAME_PLATFORM_TOLERANCE));
         // Palm Dash dipakai sebagai gap-closer saat pemain berjarak 80-240 px; siap dipakai sejak awal
-        approach.addOption(new DashStrikeAction(80f, 240f, 320f, 14f, 0.45f, 0.25f, 0.30f, 2.5f, 44f, 40f), STATE_DASH);
+        approach.addOption(new DashStrikeAction(80f, 240f, 320f, 14f, 0.45f, 0.25f, 0.30f, 2.5f, 44f, 40f)
+                .withElevationTolerance(ChaseMovement.SAME_PLATFORM_TOLERANCE), STATE_DASH);
         approach.setInitialTimer(0, 2.5f);
         approach.addOption(new MeleeHitboxAction(44f, 40f, 10f, 40f, 36f, 6f, 0.40f, 0.12f, 0.20f, 1.2f, false), STATE_STRIKE);
         approach.setInitialTimer(1, 0.6f);

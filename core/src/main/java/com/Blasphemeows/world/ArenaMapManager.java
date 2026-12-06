@@ -476,15 +476,21 @@ public class ArenaMapManager implements Disposable {
     }
 
     /**
-     * Resolves slope/floor standing, falling off ledges, and solid wall blocking for grounded enemies
-     * on multi-level Tiled labyrinth maps (flying DivingHarpy skips floor grounding).
+     * Resolves slope/floor standing, platform-edge guard, and solid wall blocking for grounded enemies,
+     * and platform/wall depenetration for flying {@link DivingHarpy}.
      */
     public void resolveEnemyCollisions(Enemy enemy, float prevX, float prevY, float delta) {
         if (enemy == null) {
             return;
         }
-        if (enemy instanceof DivingHarpy
-                || enemy instanceof com.Blasphemeows.enemy.Pyromancer
+        if (enemy instanceof DivingHarpy) {
+            clampEnemyToMap(enemy);
+            float terrainFloorY = sampleGroundContourY(enemy.getX() + enemy.getWidth() * 0.5f);
+            resolveFlyingHarpyCollisions(colliders, (DivingHarpy) enemy, terrainFloorY, mapHeight);
+            clampEnemyToMap(enemy);
+            return;
+        }
+        if (enemy instanceof com.Blasphemeows.enemy.Pyromancer
                 || enemy instanceof com.Blasphemeows.enemy.boss.BossEnemy) {
             clampEnemyToMap(enemy);
             if (enemy.getY() < groundY) {
@@ -493,6 +499,60 @@ public class ArenaMapManager implements Disposable {
             return;
         }
 
+        resolveGroundedEnemyCollisions(colliders, enemy, prevX, prevY, groundY, delta);
+        clampEnemyToMap(enemy);
+    }
+
+    static boolean resolveFlyingHarpyCollisions(
+            List<PolygonCollider> colliders, DivingHarpy harpy, float terrainFloorY, float mapHeight) {
+        boolean hitSolid = false;
+        for (int pass = 0; pass < 2; pass++) {
+            boolean pushedAny = false;
+            for (PolygonCollider collider : colliders) {
+                if (!collider.isOneWay() && collider.pushOutOfSolid(harpy)) {
+                    hitSolid = true;
+                    pushedAny = true;
+                }
+            }
+            if (!pushedAny) {
+                break;
+            }
+        }
+        if (hitSolid) {
+            harpy.onSolidCollision();
+        }
+
+        float effectiveFloorY = terrainFloorY;
+        for (PolygonCollider collider : colliders) {
+            if (!collider.isOneWay()) {
+                float surf = collider.findWalkableSurfaceY(harpy.getX(), harpy.getWidth(), harpy.getY() + 8f);
+                if (!Float.isNaN(surf)) {
+                    effectiveFloorY = Math.max(effectiveFloorY, surf);
+                }
+            } else if (!harpy.isDiving() && !harpy.isStunnedOrFrozen()
+                    && collider.overlapsAnyBox(harpy.getX(), harpy.getY(), harpy.getWidth(), harpy.getHeight())) {
+                effectiveFloorY = Math.max(effectiveFloorY, collider.getMaxY());
+                harpy.setY(Math.max(harpy.getY(), collider.getMaxY() + 2f));
+            }
+        }
+
+        harpy.setGroundY(effectiveFloorY);
+        float maxAllowedY = Math.max(effectiveFloorY, mapHeight - harpy.getHeight() - 8f);
+        if (harpy.getY() < effectiveFloorY) {
+            harpy.setY(effectiveFloorY);
+        } else if (harpy.getY() > maxAllowedY) {
+            harpy.setY(maxAllowedY);
+        }
+        return hitSolid;
+    }
+
+    static void resolveGroundedEnemyCollisions(
+            List<PolygonCollider> colliders,
+            Enemy enemy,
+            float prevX,
+            float prevY,
+            float fallbackGroundY,
+            float delta) {
         // Push horizontally out of solid walls (crypt walls, cliffs, pillars)
         for (PolygonCollider collider : colliders) {
             if (!collider.isOneWay()) {
@@ -500,17 +560,24 @@ public class ArenaMapManager implements Disposable {
             }
         }
 
-        // Find highest walkable surface under the enemy's feet (allowing smooth slope climbing on solids, top-only on one-way)
-        float maxStepUpY = prevY + 26f;
-        float bestSurfaceY = Float.NaN;
-        for (PolygonCollider collider : colliders) {
-            float allowedY = collider.isOneWay() ? (prevY + 4f) : maxStepUpY;
-            float surfaceY = collider.findWalkableSurfaceY(enemy.getX(), enemy.getWidth(), allowedY);
-            if (!Float.isNaN(surfaceY) && (Float.isNaN(bestSurfaceY) || surfaceY > bestSurfaceY)) {
-                bestSurfaceY = surfaceY;
+        // Ledge guard: prevent grounded enemies from walking or dashing off elevated platforms
+        float prevSurfaceY = findBestWalkableSurface(colliders, prevX, enemy.getWidth(), prevY);
+        if (!Float.isNaN(prevSurfaceY) && Math.abs(prevY - prevSurfaceY) <= 10f) {
+            float dx = enemy.getX() - prevX;
+            if (Math.abs(dx) > 0.001f) {
+                float probeX = dx > 0f ? (enemy.getX() + enemy.getWidth() - 6f) : (enemy.getX() - 4f);
+                float leadSurfaceY = findBestWalkableSurface(colliders, probeX, 10f, prevY);
+                if (Float.isNaN(leadSurfaceY) || (prevSurfaceY - leadSurfaceY) > 28f) {
+                    enemy.setX(prevX);
+                    enemy.setY(prevSurfaceY);
+                    enemy.setVelocityY(0f);
+                    enemy.setGroundY(prevSurfaceY);
+                    return;
+                }
             }
         }
 
+        float bestSurfaceY = findBestWalkableSurface(colliders, enemy.getX(), enemy.getWidth(), prevY);
         if (!Float.isNaN(bestSurfaceY)) {
             if (enemy.getY() <= bestSurfaceY + 18f && prevY >= bestSurfaceY - 26f) {
                 enemy.setY(bestSurfaceY);
@@ -531,17 +598,28 @@ public class ArenaMapManager implements Disposable {
         } else {
             float vy = Math.max(-700f, enemy.getVelocityY() - 1200f * delta);
             float fallenY = enemy.getY() + vy * delta;
-            if (fallenY <= groundY) {
-                enemy.setY(groundY);
+            if (fallenY <= fallbackGroundY) {
+                enemy.setY(fallbackGroundY);
                 enemy.setVelocityY(0f);
-                enemy.setGroundY(groundY);
+                enemy.setGroundY(fallbackGroundY);
             } else {
                 enemy.setY(fallenY);
                 enemy.setVelocityY(vy);
             }
         }
+    }
 
-        clampEnemyToMap(enemy);
+    private static float findBestWalkableSurface(List<PolygonCollider> colliders, float x, float w, float refY) {
+        float maxStepUpY = refY + 26f;
+        float bestSurfaceY = Float.NaN;
+        for (PolygonCollider collider : colliders) {
+            float allowedY = collider.isOneWay() ? (refY + 4f) : maxStepUpY;
+            float surfaceY = collider.findWalkableSurfaceY(x, w, allowedY);
+            if (!Float.isNaN(surfaceY) && (Float.isNaN(bestSurfaceY) || surfaceY > bestSurfaceY)) {
+                bestSurfaceY = surfaceY;
+            }
+        }
+        return bestSurfaceY;
     }
 
     /** Clamps camera X to [minX + viewportW/2, maxX - viewportW/2] so edges stop cleanly at arena walls. */

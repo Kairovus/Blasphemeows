@@ -26,7 +26,8 @@ public class ShieldBulwark extends Enemy {
         this.xpReward = 5;
         this.scoreType = com.Blasphemeows.score.EnemyScoreType.SPECIAL_REGIONAL;
 
-        ApproachState guard = new ApproachState("Bulwark Guard", new ChaseMovement(50f));
+        ApproachState guard = new ApproachState("Bulwark Guard",
+                new ChaseMovement(50f, ChaseMovement.SAME_PLATFORM_TOLERANCE));
         guard.addOption(new MeleeHitboxAction(50f, 40f, 26f, 60f, 50f, 0f, 0.80f, 0.35f, 0.50f, 3.5f, true),
                 STATE_BASH);
         stateMachine.start(this, guard);

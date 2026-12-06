@@ -23,7 +23,8 @@ public class ForgeBrute extends Enemy {
         // Hurtbox 56x78 = badan Lionhead di layar (skala 0.7)
         super("Forge Brute", x, y, 56f, 78f, 160, 45f);
 
-        ApproachState approach = new ApproachState("Brute Approach", new ChaseMovement(56f));
+        ApproachState approach = new ApproachState("Brute Approach",
+                new ChaseMovement(56f, ChaseMovement.SAME_PLATFORM_TOLERANCE));
         // Hitbox 82x60: dari depan badan (+28) sampai kepala gada saat menghantam tanah (+110 dari tengah badan)
         approach.addOption(new MeleeHitboxAction(70f, 40f, 32f, 82f, 60f, 0f,
                 WINDUP_TIME, ACTIVE_TIME, RECOVER_TIME, 2.8f, false), STATE_SMASH);

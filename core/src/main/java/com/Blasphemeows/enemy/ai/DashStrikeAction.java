@@ -17,6 +17,7 @@ public class DashStrikeAction implements EnemyActionStrategy {
     private final float cooldown;
     private final float hitboxWidth;
     private final float hitboxHeight;
+    private float maxElevationDiff = Float.POSITIVE_INFINITY;
     private boolean dashSoundPlayed;
 
     public DashStrikeAction(float minRange, float maxRange, float speed, float damage,
@@ -34,8 +35,17 @@ public class DashStrikeAction implements EnemyActionStrategy {
         this.hitboxHeight = hitboxHeight;
     }
 
+    /** Membatasi agar dash hanya dipicu bila selisih elevasi pemain <= {@code maxElevationDiff}. */
+    public DashStrikeAction withElevationTolerance(float maxElevationDiff) {
+        this.maxElevationDiff = maxElevationDiff;
+        return this;
+    }
+
     @Override
     public boolean isInRange(Enemy self, Player target) {
+        if (Math.abs(target.getY() - self.getY()) > maxElevationDiff) {
+            return false;
+        }
         float dist = Math.abs(target.getX() - self.getX());
         return dist > minRange && dist < maxRange;
     }

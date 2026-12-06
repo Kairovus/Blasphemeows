@@ -23,7 +23,8 @@ public class SporeMinion extends Enemy {
         this.xpReward = 1;
         this.scoreType = com.Blasphemeows.score.EnemyScoreType.MINION;
 
-        ApproachState swarm = new ApproachState("Minion Swarm", new ChaseMovement(24f));
+        ApproachState swarm = new ApproachState("Minion Swarm",
+                new ChaseMovement(24f, ChaseMovement.SAME_PLATFORM_TOLERANCE));
         this.detonateAction = new DetonateAction();
         swarm.addOption(detonateAction, STATE_DETONATE);
         stateMachine.start(this, swarm);
@@ -43,7 +44,8 @@ public class SporeMinion extends Enemy {
 
         @Override
         public boolean isInRange(Enemy self, Player target) {
-            return Math.abs(target.getX() - self.getX()) <= 24f;
+            return Math.abs(target.getX() - self.getX()) <= 24f
+                    && Math.abs(target.getY() - self.getY()) <= 48f;
         }
 
         @Override

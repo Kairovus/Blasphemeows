@@ -424,6 +424,54 @@ public class PolygonCollider {
         }
     }
 
+    /** Returns true if the given axis-aligned bounding box overlaps this polygon. */
+    public boolean overlapsAnyBox(float bx, float by, float bw, float bh) {
+        return overlapsBox(bx, by, bw, bh);
+    }
+
+    /**
+     * Pushes a flying enemy cleanly out of a solid polygon, preferring the top walkable surface
+     * before scanning outward for the nearest non-overlapping escape position.
+     */
+    public boolean pushOutOfSolid(Enemy enemy) {
+        if (oneWay || enemy == null) {
+            return false;
+        }
+        float ex = enemy.getX();
+        float ey = enemy.getY();
+        float ew = enemy.getWidth();
+        float eh = enemy.getHeight();
+        if (!overlapsBox(ex, ey, ew, eh)) {
+            return false;
+        }
+        float topY = findWalkableSurfaceY(ex, ew, maxY + 2f);
+        if (!Float.isNaN(topY) && topY >= ey - 4f && topY - ey <= eh + 48f
+                && !overlapsBox(ex, topY + 2f, ew, eh)) {
+            enemy.setY(topY + 2f);
+            return true;
+        }
+        float maxDist = Math.max(ew, eh) + 96f;
+        for (float dist = 2f; dist <= maxDist; dist += 2f) {
+            if (!overlapsBox(ex, ey + dist, ew, eh)) {
+                enemy.setY(ey + dist);
+                return true;
+            }
+            if (!overlapsBox(ex - dist, ey, ew, eh)) {
+                enemy.setX(ex - dist);
+                return true;
+            }
+            if (!overlapsBox(ex + dist, ey, ew, eh)) {
+                enemy.setX(ex + dist);
+                return true;
+            }
+            if (!overlapsBox(ex, ey - dist, ew, eh)) {
+                enemy.setY(ey - dist);
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean anySolidOverlaps(
             List<PolygonCollider> colliders, float x, float y, float pw, float ph) {
         for (int i = 0; i < colliders.size(); i++) {

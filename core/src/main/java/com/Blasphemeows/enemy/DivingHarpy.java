@@ -17,6 +17,7 @@ import com.Blasphemeows.systems.AudioManager;
  */
 public class DivingHarpy extends Enemy {
     private static final float HOVER_ALTITUDE = 120f;
+    private final DiveAction diveAction;
 
     public DivingHarpy(float x, float y) {
         super("Diving Harpy", x, y, 36f, 36f, 65, 85f);
@@ -26,7 +27,8 @@ public class DivingHarpy extends Enemy {
 
         ApproachState hover = new ApproachState("Harpy Hover",
                 new HoverTrackMovement(HOVER_ALTITUDE, 40f, 15f, 160f));
-        hover.addOption(new DiveAction(), "Harpy Dive");
+        this.diveAction = new DiveAction();
+        hover.addOption(diveAction, "Harpy Dive");
         stateMachine.start(this, hover);
     }
 
@@ -44,6 +46,13 @@ public class DivingHarpy extends Enemy {
         return "Harpy Dive".equals(getStateName());
     }
 
+    /** Dipanggil saat Harpy menabrak platform/dinding solid agar segera naik kembali, bukan nyangkut. */
+    public void onSolidCollision() {
+        if (isDiving() && diveAction.isPlunging()) {
+            diveAction.abortPlungeToClimb(this);
+        }
+    }
+
     private static class DiveAction implements EnemyActionStrategy {
         private enum Phase { LOCK_ON, PLUNGE, CLIMB }
 
@@ -57,6 +66,16 @@ public class DivingHarpy extends Enemy {
         private float timer;
         private float targetX;
         private float targetY;
+
+        boolean isPlunging() {
+            return phase == Phase.PLUNGE;
+        }
+
+        void abortPlungeToClimb(Enemy self) {
+            phase = Phase.CLIMB;
+            timer = 0f;
+            self.clearAttackHitbox();
+        }
 
         @Override
         public boolean isInRange(Enemy self, Player target) {
@@ -116,9 +135,16 @@ public class DivingHarpy extends Enemy {
 
                 case CLIMB:
                 default: {
-                    float hoverY = self.getGroundY() + HOVER_ALTITUDE;
-                    self.setY(Math.min(hoverY, self.getY() + CLIMB_SPEED * delta));
-                    return self.getY() >= hoverY || timer >= CLIMB_MAX;
+                    float baseFloor = self.getGroundY();
+                    if (target != null && target.isGrounded()) {
+                        baseFloor = Math.max(baseFloor, target.getY());
+                    }
+                    float hoverY = baseFloor + HOVER_ALTITUDE;
+                    if (self.getY() < hoverY) {
+                        self.setY(Math.min(hoverY, self.getY() + CLIMB_SPEED * delta));
+                        return self.getY() >= hoverY || timer >= CLIMB_MAX;
+                    }
+                    return true;
                 }
             }
         }
