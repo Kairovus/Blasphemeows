@@ -69,6 +69,7 @@ public class ArenaMapManager implements Disposable {
     private float groundY = 80f;
 
     private final List<PolygonCollider> colliders = new ArrayList<PolygonCollider>();
+    private PolygonCollider groundContourCollider;
     private final List<Rectangle> visualOneWayPlatforms = new ArrayList<Rectangle>();
     private final List<Rectangle> interactableBounds = new ArrayList<Rectangle>();
     private final List<Checkpoint> checkpoints = new ArrayList<Checkpoint>();
@@ -187,7 +188,17 @@ public class ArenaMapManager implements Disposable {
             boolean oneWay = isOneWayObject(obj, platformTileLayer, terrainTileLayer, wallsTileLayer);
             if (obj instanceof PolygonMapObject) {
                 float[] worldVerts = ((PolygonMapObject) obj).getPolygon().getTransformedVertices();
-                colliders.add(new PolygonCollider(worldVerts, oneWay));
+                PolygonCollider collider = new PolygonCollider(worldVerts, oneWay);
+                colliders.add(collider);
+                if (!oneWay) {
+                    String lowerName = name.toLowerCase();
+                    if (lowerName.contains("ground_contour") || lowerName.contains("ground")) {
+                        groundContourCollider = collider;
+                    } else if (groundContourCollider == null
+                            && (collider.getMaxX() - collider.getMinX()) >= mapWidth * 0.5f) {
+                        groundContourCollider = collider;
+                    }
+                }
             } else if (obj instanceof RectangleMapObject) {
                 Rectangle r = ((RectangleMapObject) obj).getRectangle();
                 colliders.add(PolygonCollider.fromRectangle(r.x, r.y, r.width, r.height, oneWay));
@@ -352,6 +363,10 @@ public class ArenaMapManager implements Disposable {
                 }
                 portals.add(new RegionPortal(bounds.x, bounds.y, bounds.width, bounds.height,
                         destination, Color.LIGHT_GRAY, label));
+                if (destination == GameManager.Region.TUTORIAL_HUB) {
+                    playerSpawnX = bounds.x + (bounds.width - 32f) * 0.5f;
+                    playerSpawnY = bounds.y;
+                }
             } else if ("upgrade_station".equalsIgnoreCase(objectType)) {
                 upgradeStation = new UpgradeStation(bounds.x, bounds.y, bounds.width, bounds.height);
             } else if ("training_dummy".equalsIgnoreCase(objectType)) {
@@ -548,6 +563,33 @@ public class ArenaMapManager implements Disposable {
         for (EnemySpawn es : enemySpawns) {
             shapeRenderer.rect(es.x, es.y, 32f, 48f);
         }
+    }
+
+    /**
+     * Samples the arena ground contour elevation around {@code worldX}, falling back
+     * to the lowest solid walkable surface or {@link #groundY} if none is found.
+     */
+    public float sampleGroundContourY(float worldX) {
+        float x = maxX > minX
+                ? Math.max(minX + 8f, Math.min(maxX - 8f, worldX))
+                : Math.max(8f, Math.min(Math.max(8f, mapWidth - 8f), worldX));
+        if (groundContourCollider != null) {
+            float y = groundContourCollider.findWalkableSurfaceY(x - 8f, 16f, mapHeight);
+            if (!Float.isNaN(y)) {
+                return y;
+            }
+        }
+        float lowestFloorY = Float.NaN;
+        for (PolygonCollider collider : colliders) {
+            if (collider.isOneWay()) {
+                continue;
+            }
+            float y = collider.findWalkableSurfaceY(x - 8f, 16f, mapHeight);
+            if (!Float.isNaN(y) && (Float.isNaN(lowestFloorY) || y < lowestFloorY)) {
+                lowestFloorY = y;
+            }
+        }
+        return Float.isNaN(lowestFloorY) ? groundY : lowestFloorY;
     }
 
     public boolean hasSolidCollision() {

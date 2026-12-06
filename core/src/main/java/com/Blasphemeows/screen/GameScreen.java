@@ -328,6 +328,7 @@ public class GameScreen extends ScreenAdapter {
     private final List<HudLogEntry> hudCombatLogs = new ArrayList<HudLogEntry>();
     private final float groundY = 80f;
     private float activeGroundY = 80f;
+    private float parallaxGroundY = 80f;
 
     public GameScreen(Main game, boolean continueSave) {
         this.game = game;
@@ -449,7 +450,7 @@ public class GameScreen extends ScreenAdapter {
                 restored.setActivated(true);
                 lastActivatedCheckpoint = restored;
             }
-            setRegion(savedRegion);
+            setRegion(savedRegion, null);
             if (savedRegion == GameManager.Region.TUTORIAL_HUB) {
                 player.setX(hubMapManager.getCheckpointSpawnX());
                 player.setY(hubMapManager.getCheckpointSpawnY());
@@ -461,7 +462,7 @@ public class GameScreen extends ScreenAdapter {
                 player.setY(savedRespawnY);
             }
         } else {
-            setRegion(GameManager.Region.TUTORIAL_HUB);
+            setRegion(GameManager.Region.TUTORIAL_HUB, null);
         }
         snapCameraToPlayer();
     }
@@ -504,7 +505,8 @@ public class GameScreen extends ScreenAdapter {
                 && Gdx.files.internal(l1).exists()
                 && Gdx.files.internal(l2).exists()
                 && Gdx.files.internal(l3).exists()) {
-            ParallaxBackground bg = new ParallaxBackground(groundLineFraction, 540f);
+            ParallaxBackground bg = new ParallaxBackground(groundLineFraction, 540f)
+                    .setGroundFillColors(getRegionPlatformColor(region), getRegionPlatformRimColor(region));
             bg.addLayer(l1, 0.15f, 0.20f, -408f, true)
                     .addLayer(l2, 0.45f, 0.60f, -264f, false)
                     .addLayer(l3, 1.00f, 1.00f, 0f, false);
@@ -913,6 +915,10 @@ public class GameScreen extends ScreenAdapter {
     }
 
     public void setRegion(GameManager.Region region) {
+        setRegion(region, GameManager.getInstance().getCurrentRegion());
+    }
+
+    private void setRegion(GameManager.Region region, GameManager.Region arrivalFromRegion) {
         GameManager.getInstance().setCurrentRegion(region);
         activePortals.clear();
         activeEnemies.clear();
@@ -943,8 +949,15 @@ public class GameScreen extends ScreenAdapter {
             // Hub map provides full Tiled terrain collision down to y=48.5 (and fall rescue below -80).
             player.setGroundY(-200f);
             setupMainHubEnvironment();
-            player.setX(hubSpawnX);
-            player.setY(hubSpawnY);
+            RegionPortal returnPortal = (arrivalFromRegion != null && arrivalFromRegion != GameManager.Region.TUTORIAL_HUB)
+                    ? findPortalByDestination(arrivalFromRegion)
+                    : null;
+            if (returnPortal != null) {
+                spawnPlayerAtPortal(returnPortal);
+            } else {
+                player.setX(hubSpawnX);
+                player.setY(hubSpawnY);
+            }
         } else {
             activeArenaMap = arenaMaps.get(region);
             activeGroundY = activeArenaMap != null ? activeArenaMap.getGroundY() : groundY;
@@ -959,6 +972,22 @@ public class GameScreen extends ScreenAdapter {
         syncInputProcessor();
         AudioManager.getInstance().playRegionMusic(region);
         player.getAttributes().notifyCombatLog("Entered: " + region.getDisplayName());
+    }
+
+    private RegionPortal findPortalByDestination(GameManager.Region destination) {
+        for (RegionPortal portal : activePortals) {
+            if (portal.getDestination() == destination) {
+                return portal;
+            }
+        }
+        return null;
+    }
+
+    private void spawnPlayerAtPortal(RegionPortal portal) {
+        float spawnX = portal.getX() + (portal.getWidth() - player.getWidth()) * 0.5f;
+        float spawnY = portal.getY();
+        player.setX(spawnX);
+        player.setY(spawnY);
     }
 
     private void setupMainHubEnvironment() {
@@ -989,14 +1018,6 @@ public class GameScreen extends ScreenAdapter {
     }
 
     private void setupCombatRegion(GameManager.Region region) {
-        if (activeArenaMap != null) {
-            player.setX(activeArenaMap.getPlayerSpawnX());
-            player.setY(activeArenaMap.getPlayerSpawnY());
-        } else {
-            player.setX(160f);
-            player.setY(activeGroundY);
-        }
-
         switch (region) {
             case FORGOTTEN_TEMPLE:
                 currentEnemyFactory = new ForgottenTempleEnemyFactory();
@@ -1020,6 +1041,21 @@ public class GameScreen extends ScreenAdapter {
         } else {
             activePortals.add(new RegionPortal(20f, activeGroundY, 46f, 76f,
                     GameManager.Region.TUTORIAL_HUB, Color.LIGHT_GRAY, "Return to Main Hub"));
+        }
+
+        // Spawn player directly at the region's entry portal
+        RegionPortal entryPortal = findPortalByDestination(GameManager.Region.TUTORIAL_HUB);
+        if (entryPortal == null && !activePortals.isEmpty()) {
+            entryPortal = activePortals.get(0);
+        }
+        if (entryPortal != null) {
+            spawnPlayerAtPortal(entryPortal);
+        } else if (activeArenaMap != null) {
+            player.setX(activeArenaMap.getPlayerSpawnX());
+            player.setY(activeArenaMap.getPlayerSpawnY());
+        } else {
+            player.setX(160f);
+            player.setY(activeGroundY);
         }
 
         // Regional Checkpoints (prefer Tiled Interactables, fallback to default
@@ -1298,7 +1334,7 @@ public class GameScreen extends ScreenAdapter {
         AudioManager.getInstance().playSfx(AudioManager.SoundEffect.PORTAL_ENTER);
         SaveManager.getInstance().saveGame(player, null);
         String targetName = lastActivatedCheckpoint.getName();
-        setRegion(lastActivatedCheckpoint.getRegion());
+        setRegion(lastActivatedCheckpoint.getRegion(), null);
         player.setX(lastActivatedCheckpoint.getRespawnX());
         player.setY(lastActivatedCheckpoint.getRespawnY());
         snapCameraToPlayer();
@@ -1309,7 +1345,7 @@ public class GameScreen extends ScreenAdapter {
     private void teleportToMainHubCheckpoint() {
         AudioManager.getInstance().playSfx(AudioManager.SoundEffect.PORTAL_ENTER);
         SaveManager.getInstance().saveGame(player, null);
-        setRegion(GameManager.Region.TUTORIAL_HUB);
+        setRegion(GameManager.Region.TUTORIAL_HUB, null);
         player.setX(hubMapManager.getCheckpointSpawnX());
         player.setY(hubMapManager.getCheckpointSpawnY());
         snapCameraToPlayer();
@@ -1353,6 +1389,9 @@ public class GameScreen extends ScreenAdapter {
         worldCamera.position.x = cameraTargetX();
         worldCamera.position.y = cameraTargetY();
         worldCamera.update();
+        parallaxGroundY = activeArenaMap != null
+                ? activeArenaMap.sampleGroundContourY(worldCamera.position.x)
+                : activeGroundY;
     }
 
     private void drawModalScrim(float alpha) {
@@ -1610,7 +1649,13 @@ public class GameScreen extends ScreenAdapter {
             hubMapManager.render(worldCamera);
         } else {
             if (parallaxBg != null) {
-                parallaxBg.render(batch, worldCamera, activeGroundY);
+                if (activeArenaMap != null) {
+                    float targetParallaxGroundY = activeArenaMap.sampleGroundContourY(worldCamera.position.x);
+                    parallaxGroundY += (targetParallaxGroundY - parallaxGroundY) * Math.min(1f, delta * 5.5f);
+                } else {
+                    parallaxGroundY = activeGroundY;
+                }
+                parallaxBg.render(batch, worldCamera, parallaxGroundY);
             } else {
                 float bgMapW = activeArenaMap != null ? activeArenaMap.getMapWidth() : DEFAULT_ARENA_MAX_X;
                 float bgMapH = activeArenaMap != null ? activeArenaMap.getMapHeight() : worldCamera.viewportHeight;
@@ -3555,10 +3600,10 @@ public class GameScreen extends ScreenAdapter {
         submitRunScore("Death");
         player.getAttributes().notifyCombatLog("Died");
         if (lastActivatedCheckpoint != null && lastActivatedCheckpoint.getRegion() != GameManager.Region.TUTORIAL_HUB) {
-            setRegion(lastActivatedCheckpoint.getRegion());
+            setRegion(lastActivatedCheckpoint.getRegion(), null);
             player.respawn(lastActivatedCheckpoint.getRespawnX(), lastActivatedCheckpoint.getRespawnY());
         } else {
-            setRegion(GameManager.Region.TUTORIAL_HUB);
+            setRegion(GameManager.Region.TUTORIAL_HUB, null);
             player.respawn(hubSpawnX, hubSpawnY);
         }
         snapCameraToPlayer();
