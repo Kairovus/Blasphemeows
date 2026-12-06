@@ -62,6 +62,7 @@ import com.Blasphemeows.ui.MenuTheme;
 import com.Blasphemeows.ui.NotificationPopup;
 import com.Blasphemeows.world.ArenaMapManager;
 import com.Blasphemeows.world.HubMapManager;
+import com.Blasphemeows.world.ParallaxBackground;
 import com.Blasphemeows.world.Platform;
 import com.Blasphemeows.world.RegionPortal;
 import com.Blasphemeows.world.Terrain;
@@ -125,6 +126,8 @@ public class GameScreen extends ScreenAdapter {
     private final Map<GameManager.Region, ArenaMapManager> arenaMaps = new EnumMap<GameManager.Region, ArenaMapManager>(
             GameManager.Region.class);
     private final Map<GameManager.Region, Texture> regionBackgrounds = new EnumMap<GameManager.Region, Texture>(
+            GameManager.Region.class);
+    private final Map<GameManager.Region, ParallaxBackground> regionParallaxBackgrounds = new EnumMap<GameManager.Region, ParallaxBackground>(
             GameManager.Region.class);
     private final Map<GameManager.Region, Texture> portalTextures = new EnumMap<GameManager.Region, Texture>(
             GameManager.Region.class);
@@ -487,10 +490,30 @@ public class GameScreen extends ScreenAdapter {
 
     private void initRegionBackgrounds() {
         loadStaticRegionBackground(GameManager.Region.TUTORIAL_HUB, "main_hub");
-        loadStaticRegionBackground(GameManager.Region.FORGOTTEN_TEMPLE, "forgotten_temple");
-        loadStaticRegionBackground(GameManager.Region.ASHEN_FOUNDRY, "ashen_foundry");
-        loadStaticRegionBackground(GameManager.Region.OVERGROWN_SPIRE, "overgrown_spire");
-        loadStaticRegionBackground(GameManager.Region.HOLLOW_ALTARS, "hollow_altars");
+        registerParallaxOrStaticBackground(GameManager.Region.FORGOTTEN_TEMPLE, "forgotten_temple", 0.104f);
+        registerParallaxOrStaticBackground(GameManager.Region.ASHEN_FOUNDRY, "ashen_foundry", 0.104f);
+        registerParallaxOrStaticBackground(GameManager.Region.OVERGROWN_SPIRE, "overgrown_spire", 0.104f);
+        registerParallaxOrStaticBackground(GameManager.Region.HOLLOW_ALTARS, "hollow_altars", 0.104f);
+    }
+
+    private void registerParallaxOrStaticBackground(GameManager.Region region, String folder, float groundLineFraction) {
+        String l1 = "backgrounds/" + folder + "/layer1_background.png";
+        String l2 = "backgrounds/" + folder + "/layer2_midground.png";
+        String l3 = "backgrounds/" + folder + "/layer3_frontground.png";
+        if (Gdx.files != null
+                && Gdx.files.internal(l1).exists()
+                && Gdx.files.internal(l2).exists()
+                && Gdx.files.internal(l3).exists()) {
+            ParallaxBackground bg = new ParallaxBackground(groundLineFraction, 540f);
+            bg.addLayer(l1, 0.15f, 0.20f, -408f, true)
+                    .addLayer(l2, 0.45f, 0.60f, -264f, false)
+                    .addLayer(l3, 1.00f, 1.00f, 0f, false);
+            if (bg.hasLayers()) {
+                regionParallaxBackgrounds.put(region, bg);
+                return;
+            }
+        }
+        loadStaticRegionBackground(region, folder);
     }
 
     private void initPortalTextures() {
@@ -1564,6 +1587,7 @@ public class GameScreen extends ScreenAdapter {
         GameManager.Region cur = GameManager.getInstance().getCurrentRegion();
 
         Texture regionBg = regionBackgrounds.get(cur);
+        ParallaxBackground parallaxBg = regionParallaxBackgrounds.get(cur);
 
         if (cur == GameManager.Region.TUTORIAL_HUB) {
             ScreenUtils.clear(0.043f, 0.110f, 0.157f, 1f);
@@ -1578,12 +1602,20 @@ public class GameScreen extends ScreenAdapter {
         }
 
         if (cur == GameManager.Region.TUTORIAL_HUB && hubMapManager != null) {
-            renderStaticBackground(regionBg, hubMapManager.getMapWidth(), hubMapManager.getMapHeight());
+            if (parallaxBg != null) {
+                parallaxBg.render(batch, worldCamera, activeGroundY);
+            } else {
+                renderStaticBackground(regionBg, hubMapManager.getMapWidth(), hubMapManager.getMapHeight());
+            }
             hubMapManager.render(worldCamera);
         } else {
-            float bgMapW = activeArenaMap != null ? activeArenaMap.getMapWidth() : DEFAULT_ARENA_MAX_X;
-            float bgMapH = activeArenaMap != null ? activeArenaMap.getMapHeight() : worldCamera.viewportHeight;
-            renderStaticBackground(regionBg, bgMapW, bgMapH);
+            if (parallaxBg != null) {
+                parallaxBg.render(batch, worldCamera, activeGroundY);
+            } else {
+                float bgMapW = activeArenaMap != null ? activeArenaMap.getMapWidth() : DEFAULT_ARENA_MAX_X;
+                float bgMapH = activeArenaMap != null ? activeArenaMap.getMapHeight() : worldCamera.viewportHeight;
+                renderStaticBackground(regionBg, bgMapW, bgMapH);
+            }
             if (activeArenaMap != null) {
                 activeArenaMap.render(worldCamera);
             }
@@ -1617,7 +1649,7 @@ public class GameScreen extends ScreenAdapter {
         shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
 
         if (cur != GameManager.Region.TUTORIAL_HUB) {
-            if (regionBg == null) {
+            if (parallaxBg == null && regionBg == null) {
                 shapeRenderer.setColor(0.18f, 0.18f, 0.20f, 1f);
                 shapeRenderer.rect(-10000, 0, 20000, activeGroundY);
                 shapeRenderer.setColor(0.25f, 0.25f, 0.28f, 1f);
@@ -3652,6 +3684,10 @@ public class GameScreen extends ScreenAdapter {
             bg.dispose();
         }
         regionBackgrounds.clear();
+        for (ParallaxBackground bg : regionParallaxBackgrounds.values()) {
+            bg.dispose();
+        }
+        regionParallaxBackgrounds.clear();
         for (Texture pt : portalTextures.values()) {
             pt.dispose();
         }
