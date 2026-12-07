@@ -108,9 +108,23 @@ public class Main extends Game {
         switchScreen(new LeaderboardScreen(this));
     }
 
+    /** Opens the gameplay screen; on failure reports the error on the menu instead of silently freezing. */
+    private void openGameScreen(boolean continueSave) {
+        try {
+            switchScreen(new GameScreen(this, continueSave));
+        } catch (Throwable t) {
+            Gdx.app.error("Main", "Failed to open GameScreen", t);
+            t.printStackTrace();
+            if (getScreen() instanceof MainMenuScreen) {
+                ((MainMenuScreen) getScreen()).setStatusMessage(
+                        "Failed to start game: " + t.getClass().getName() + ": " + t.getMessage(), Color.CORAL);
+            }
+        }
+    }
+
     public void continueGame() {
         if (!AuthSession.getInstance().isLoggedIn()) {
-            switchScreen(new GameScreen(this, true));
+            openGameScreen(true);
             return;
         }
 
@@ -125,7 +139,7 @@ public class Main extends Game {
         if (saveManager.hasUnsyncedAccountSave()) {
             saveManager.syncLocalAccountSave();
             if (saveManager.hasSaveFile()) {
-                switchScreen(new GameScreen(this, true));
+                openGameScreen(true);
             } else {
                 menu.setStatusMessage("Your pending save deletion will sync when the server is available.", Color.GOLD);
             }
@@ -143,10 +157,10 @@ public class Main extends Game {
 
                 if (success && responseBody != null && !responseBody.trim().isEmpty()) {
                     if (saveManager.importCloudSave(responseBody)) {
-                        switchScreen(new GameScreen(Main.this, true));
+                        openGameScreen(true);
                     } else if (saveManager.hasSaveFile()) {
                         saveManager.markSyncFailed();
-                        switchScreen(new GameScreen(Main.this, true));
+                        openGameScreen(true);
                     } else {
                         saveManager.markSyncFailed();
                         menu.setStatusMessage("The account save could not be read.", Color.CORAL);
@@ -156,7 +170,7 @@ public class Main extends Game {
                     menu.setStatusMessage("No account save found. Start a new game to begin.", Color.GOLD);
                 } else if (saveManager.hasSaveFile()) {
                     saveManager.markSyncFailed();
-                    switchScreen(new GameScreen(Main.this, true));
+                    openGameScreen(true);
                 } else {
                     saveManager.markSyncFailed();
                     menu.setStatusMessage("Could not load account save: " + errorMessage, Color.CORAL);
@@ -169,7 +183,7 @@ public class Main extends Game {
         GameManager.getInstance().resetProgress();
         SaveManager.getInstance().clearSave();
         ScoreTracker.getInstance().reset();
-        switchScreen(new GameScreen(this, false));
+        openGameScreen(false);
     }
 
     public SpriteBatch getBatch() {

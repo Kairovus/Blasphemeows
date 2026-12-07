@@ -1072,12 +1072,12 @@ public class GameScreen extends ScreenAdapter {
 
         vitalityValueLabel.setText(attr.getVitality() + "  -  Max HP " + attr.getMaxHP());
         strengthValueLabel.setText(attr.getStrength() + "  -  Phys Dmg "
-                + String.format("%.0f%%", attr.getPhysicalDamageScaling() * 100));
+                + Math.round(attr.getPhysicalDamageScaling() * 100) + "%");
         enduranceValueLabel.setText(attr.getEndurance() + "  -  Max SP " + (int) attr.getMaxStamina());
         agilityValueLabel.setText(attr.getAgility() + "  -  Spd/Dash "
-                + String.format("%.0f%%", attr.getMoveSpeedMultiplier() * 100)
+                + Math.round(attr.getMoveSpeedMultiplier() * 100) + "%"
                 + " | Jump "
-                + String.format("%.0f%%", attr.getJumpHeightMultiplier() * 100));
+                + Math.round(attr.getJumpHeightMultiplier() * 100) + "%");
 
         boolean noPoints = points <= 0;
         vitalityBtn.setDisabled(noPoints);

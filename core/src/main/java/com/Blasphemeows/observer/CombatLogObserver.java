@@ -14,8 +14,12 @@ public class CombatLogObserver implements PlayerObserver {
 
     @Override
     public void onStaminaChanged(float currentStamina, float maxStamina) {
-        // Formatted to 1 decimal place
-        System.out.printf("[HUD/Observer] Stamina: %.1f / %.1f%n", currentStamina, maxStamina);
+        // Formatted to 1 decimal place without printf (String.format/printf are unsupported on the TeaVM web build).
+        System.out.println("[HUD/Observer] Stamina: " + oneDecimal(currentStamina) + " / " + oneDecimal(maxStamina));
+    }
+
+    private static String oneDecimal(float value) {
+        return String.valueOf(Math.round(value * 10f) / 10f);
     }
 
     @Override
