@@ -1,10 +1,10 @@
 {
-    "activeFile": "assets/maps/hollow_altars.tmx",
+    "activeFile": "assets/maps/ashen_foundry.tmx",
     "expandedProjectPaths": [
         "assets/maps",
-        ".",
+        "assets",
         "assets/tilesets",
-        "assets"
+        "."
     ],
     "file.lastUsedOpenFilter": "All Files (*)",
     "fileStates": {
@@ -84,16 +84,16 @@
             "scale": 0.5,
             "selectedLayer": 5,
             "viewCenter": {
-                "x": 1316,
-                "y": 452
+                "x": 1146,
+                "y": 322
             }
         },
         "assets/maps/forgotten_temple.tmx": {
             "scale": 0.5,
             "selectedLayer": 3,
             "viewCenter": {
-                "x": 872,
-                "y": 420
+                "x": 2943,
+                "y": 575
             }
         },
         "assets/maps/hollow_altars.tmx": {
@@ -111,8 +111,8 @@
             "scale": 0.75,
             "selectedLayer": 1,
             "viewCenter": {
-                "x": 132,
-                "y": 398.6666666666667
+                "x": 800.6666666666666,
+                "y": 399.33333333333326
             }
         },
         "assets/maps/main_hub.tmx#blasphemeows_solid_tileset": {
@@ -130,14 +130,14 @@
         },
         "assets/maps/overgrown_spire.tmx": {
             "expandedObjectLayers": [
-                5,
-                6
+                6,
+                5
             ],
             "scale": 0.33,
             "selectedLayer": 5,
             "viewCenter": {
-                "x": 2324.242424242424,
-                "y": 369.69696969696963
+                "x": 2660.606060606061,
+                "y": 640.9090909090909
             }
         },
         "assets/maps/tiles.tsx": {
@@ -199,10 +199,10 @@
     "property.type": "string",
     "recentFiles": [
         "assets/maps/main_hub.tmx",
-        "assets/maps/ashen_foundry.tmx",
-        "assets/maps/forgotten_temple.tmx",
         "assets/maps/overgrown_spire.tmx",
         "assets/maps/hollow_altars.tmx",
+        "assets/maps/forgotten_temple.tmx",
+        "assets/maps/ashen_foundry.tmx",
         "D:/Stuff/examples/desert.tmx",
         "D:/Stuff/examples/hexagonal-mini.tmx",
         "D:/Stuff/examples/isometric_grass_and_water.tmx",

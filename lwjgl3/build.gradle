@@ -178,6 +178,13 @@ construo {
   }
 }
 
+// On Windows, run jlink from the downloaded winX64 JDK 21 so packaging works even when the Gradle daemon runs on JDK 17.
+if (os.contains('win')) {
+  tasks.named('createRuntimeImageWinX64').configure {
+    jdkRoot.set(targetJdkRoot)
+  }
+}
+
 // Equivalent to the jar task; here for compatibility with gdx-setup.
 tasks.register('dist') {
   dependsOn 'jar'

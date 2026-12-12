@@ -339,6 +339,7 @@ public class GameScreen extends ScreenAdapter {
     private float defeatedBossCenterX;
     private float defeatedBossGroundY;
     private boolean bossReturnPortalSpawned;
+    private boolean regionTransitioned;
     // Observer Pattern: GameScreen mendengarkan kejadian boss untuk HUD, kunci arena, dan hadiah wilayah
     private final BossObserver bossObserver = new BossObserver() {
         @Override
@@ -1159,6 +1160,7 @@ public class GameScreen extends ScreenAdapter {
     }
 
     private void setRegion(GameManager.Region region, GameManager.Region arrivalFromRegion) {
+        regionTransitioned = true;
         GameManager.getInstance().setCurrentRegion(region);
         activePortals.clear();
         activeEnemies.clear();
@@ -1180,6 +1182,8 @@ public class GameScreen extends ScreenAdapter {
         anvilDust.clear();
         anvilTremors.clear();
         shakeTime = 0f;
+        lastShakeX = 0f;
+        lastShakeY = 0f;
         rootNodeBursts.clear();
         slagImpacts.clear();
         abbotWasLanding = false;
@@ -1213,6 +1217,7 @@ public class GameScreen extends ScreenAdapter {
             setupCombatRegion(region);
         }
 
+        player.setVelocityX(0f);
         player.setVelocityY(0f);
         player.setGrounded(true);
 
@@ -1751,8 +1756,12 @@ public class GameScreen extends ScreenAdapter {
     private void updateWorld(float delta) {
         // Clamp large frame spikes (e.g. window drag / pause) to prevent collision tunneling
         delta = Math.min(delta, 0.05f);
+        regionTransitioned = false;
         updateHudCombatLogs(delta);
         handleDebugKeys();
+        if (regionTransitioned) {
+            return;
+        }
 
         if (player.getAttributes().isDead()) {
             handlePlayerDeath();
@@ -1767,6 +1776,9 @@ public class GameScreen extends ScreenAdapter {
             player.move(0f);          // tertidur oleh dengkuran kucing: tidak bisa bergerak/menyerang
         } else {
             inputHandler.handleInput(player);
+        }
+        if (regionTransitioned) {
+            return;
         }
         player.update(delta);
 

@@ -256,7 +256,7 @@ public class PlayerAttributes {
     }
 
     public float getDashRangeMultiplier() {
-        return Math.min(1.60f, 1.0f + Math.max(0, agility - 10) * 0.03f);
+        return Math.min(1.60f, 1.0f + Math.max(0, agility - 3) * 0.03f);
     }
 
     // Getters and Setters
